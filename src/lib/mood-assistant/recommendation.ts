@@ -87,10 +87,13 @@ export function rankMoodPlaylist(
   candidates: readonly MoodCandidate[],
   intent: MoodIntent,
   currentQueueIds: readonly string[] = [],
+  currentQueueVideoIds: readonly string[] = [],
 ) {
   const excludedSongIds = new Set(currentQueueIds);
+  const excludedVideoIds = new Set(currentQueueVideoIds);
   const eligible = candidates
     .filter((candidate) => isEligibleMoodCandidate(candidate, intent, excludedSongIds))
+    .filter((candidate) => !excludedVideoIds.has(candidate.youtubeVideoId))
     .filter((candidate, index, all) => all.findIndex((item) => item.id === candidate.id || item.youtubeVideoId === candidate.youtubeVideoId) === index);
   const selected: MoodCandidate[] = [];
   const remaining = [...eligible];

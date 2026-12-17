@@ -5,6 +5,9 @@ import { createServiceSupabaseClient } from "@/lib/supabase/server";
 import { analyseStoredFeedback } from "@/lib/feedback/service";
 import { consumeRateLimit } from "@/lib/feedback/rate-limit";
 import { feedbackInputSchema, formatFeedbackValidationError } from "@/lib/feedback/validation";
+import { isMoodBeta, unavailableInMoodBeta } from "@/lib/radio/beta-mode";
+import { isStandaloneRadio } from "@/lib/radio/mode";
+import { feedbackStore } from "@/lib/feedback/standalone-store";
 
 const rateLimit = new Map<string, { count: number; resetAt: number }>();
 
@@ -19,6 +22,7 @@ function requestFingerprint(request: Request) {
 }
 
 export async function POST(request: Request) {
+  if (isMoodBeta()) return unavailableInMoodBeta("Feedback");
   if (consumeRateLimit(rateLimit, requestFingerprint(request))) {
     return NextResponse.json({ ok: false, code: "FEEDBACK_RATE_LIMITED", message: "Too many attempts. Please try again in a few minutes." }, { status: 429 });
   }
@@ -36,6 +40,12 @@ export async function POST(request: Request) {
   }
   if (parsed.data.website) {
     return NextResponse.json({ ok: false, code: "FEEDBACK_REJECTED", message: "Unable to submit feedback." }, { status: 400 });
+  }
+
+  if (isStandaloneRadio()) {
+    try { await feedbackStore.append({ rating: parsed.data.rating, comment: parsed.data.comment, category: parsed.data.category, channelSlug: parsed.data.channelSlug, submissionToken: parsed.data.submissionToken }); }
+    catch (error) { if (error instanceof Error && error.message === "DUPLICATE") return NextResponse.json({ ok: false, code: "FEEDBACK_DUPLICATE", message: "This feedback was already submitted." }, { status: 409 }); return NextResponse.json({ ok: false, code: "FEEDBACK_SAVE_FAILED", message: "Feedback could not be saved. Your answers are still here; please retry." }, { status: 500 }); }
+    return NextResponse.json({ ok: true, message: `Thank you for helping improve ${BRAND.name}.` });
   }
 
   const supabase = createServiceSupabaseClient();

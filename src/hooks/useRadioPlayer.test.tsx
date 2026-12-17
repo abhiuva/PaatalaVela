@@ -77,6 +77,7 @@ describe("useRadioPlayer channel lifecycle", () => {
     const channels = [channel(ids[0], "first", [song("a", 1), song("b", 2)])];
     const { result } = renderHook(() => useRadioPlayer(new Date("2026-08-23T06:00:00+05:30"), channels));
     await waitFor(() => expect(result.current.song).not.toBeNull());
+    act(() => result.current.selectChannel("first"));
     act(() => result.current.handlePlayerError());
     expect(result.current.song?.id).toBe("b");
     act(() => result.current.handlePlayerError());
@@ -84,13 +85,13 @@ describe("useRadioPlayer channel lifecycle", () => {
     expect(result.current.playbackStatus).toBe("exhausted");
   });
 
-  it("advances automatically without marking live playback as listener-offset", async () => {
+  it("does not advance authoritative live on an early iframe end", async () => {
     const channels = [channel(ids[0], "first", [song("a", 1), song("b", 2), song("c", 3)])];
     const { result } = renderHook(() => useRadioPlayer(new Date("2026-08-23T06:00:00+05:30"), channels));
     await waitFor(() => expect(result.current.song).not.toBeNull());
     const before = result.current.song?.id;
     act(() => result.current.handleEnded());
-    expect(result.current.song?.id).not.toBe(before);
+    expect(result.current.song?.id).toBe(before);
     expect(result.current.listenerOffset).toBe(false);
   });
 
@@ -214,6 +215,7 @@ describe("useRadioPlayer channel lifecycle", () => {
     const channels = [channel(ids[0], "first", [song("a", 1), song("b", 2), song("c", 3)])];
     const { result } = renderHook(() => useRadioPlayer(new Date("2026-08-23T06:00:00+05:30"), channels));
     await waitFor(() => expect(result.current.song).not.toBeNull());
+    act(() => result.current.selectChannel("first"));
     vi.mocked(trackRadioEvent).mockClear();
     act(() => result.current.toggleShuffle());
     act(() => result.current.toggleShuffle());
@@ -357,5 +359,31 @@ describe("useRadioPlayer channel lifecycle", () => {
     expect(result.current.channel.slug).toBe("first");
     expect(result.current.song?.id).toBe("live");
     expect(result.current.assistantQueueIds).toEqual([]);
+  });
+
+  it("uses the server-selected live song directly and leaves live controls non-mutating", async () => {
+    const serverSong = { ...song("server-only", 7), assignmentId: "server-assignment", youtubeVideoId: "servervid01" };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      active: true, sessionId: "session", manifestVersion: "published-v2", serverTime: "2026-08-23T00:30:00.000Z",
+      channelSlug: "first", song: serverSong, offsetSeconds: 37, resyncAfterMs: 2000,
+    }), { status: 200 })));
+    const channels = [channel(ids[0], "first", [song("catalogue-song", 1)])];
+    const { result } = renderHook(() => useRadioPlayer(new Date("2026-08-23T06:00:00+05:30"), channels));
+    await waitFor(() => expect(result.current.song?.id).toBe("server-only"));
+    const revision = result.current.seekRevision;
+    act(() => {
+      result.current.handlePositionChange(37);
+      result.current.nextTrack();
+      result.current.toggleShuffle();
+      result.current.handleEnded();
+      result.current.handlePlayerError(100);
+    });
+    expect(result.current.song?.id).toBe("server-only");
+    expect(result.current.listenerOffset).toBe(false);
+    expect(result.current.shuffleEnabled).toBe(false);
+    expect(result.current.seekRevision).toBe(revision);
+    act(() => result.current.togglePlayback());
+    expect(result.current.hasUserInteracted).toBe(true);
+    expect(result.current.isPlaying).toBe(true);
   });
 });

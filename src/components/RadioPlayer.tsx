@@ -22,17 +22,19 @@ import { useListenerPresence } from "@/hooks/useListenerPresence";
 import { BRAND } from "@/config/brand";
 import { MoodAssistant } from "@/components/MoodAssistant";
 
-export function RadioPlayer() {
+export function RadioPlayer({ moodBeta = false }: { moodBeta?: boolean }) {
   const { now, formattedTime, formattedDate } = useIndiaTime();
-  const catalogue = useCatalogue();
-  const sponsors = useSponsors();
-  const radio = useRadioPlayer(now, catalogue.channels);
-  const canPlayCurrentSong = Boolean(radio.song) && catalogue.source === "supabase";
+  const catalogue = useCatalogue(!moodBeta);
+  const sponsors = useSponsors(!moodBeta);
+  const radio = useRadioPlayer(now, catalogue.channels, moodBeta);
+  // Generated queues are already checked for playable YouTube IDs. The radio catalogue is independent.
+  const canPlayCurrentSong = (!moodBeta || radio.playbackMode === "assistant") && Boolean(radio.song) && (radio.playbackMode !== "live" || radio.listenerOffset || radio.broadcastActive);
+  const personalControlsEnabled = canPlayCurrentSong && (radio.playbackMode !== "live" || radio.listenerOffset);
   const youtubeUrl = radio.song ? `https://www.youtube.com/watch?v=${radio.song.youtubeVideoId}` : "#";
   const shareText = encodeURIComponent(
     `Listening to ${radio.channel.name} on ${BRAND.name}${radio.song ? `: ${radio.song.title} (${radio.song.film}) ${youtubeUrl}` : "."}`,
   );
-  useListenerPresence({ isPlaying: radio.playbackConfirmed, hasUserInteracted: radio.hasUserInteracted, channelSlug: radio.channel.slug, songId: radio.song?.id });
+  useListenerPresence({ isPlaying: radio.playbackConfirmed, hasUserInteracted: !moodBeta && radio.hasUserInteracted, channelSlug: radio.channel.slug, songId: radio.song?.id });
 
   useEffect(() => {
     getOrCreateSessionId();
@@ -48,16 +50,24 @@ export function RadioPlayer() {
     ? catalogue.channelLoadState.status
     : "idle";
 
+  const moodAssistant = <MoodAssistant
+    beta={moodBeta}
+    active={radio.playbackMode === "assistant"}
+    currentQueueIds={radio.assistantQueueIds}
+    playedSongIds={radio.assistantPlayedIds}
+    onActivate={radio.activateAssistantQueue}
+  />;
+
   return (
     <>
       <MoodBackground channel={radio.channel} />
       <main className="mx-auto flex min-h-screen w-full max-w-7xl flex-col px-4 py-5 text-white sm:px-6 lg:px-8">
         <header className="flex flex-col gap-4 pb-5 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
-            <p className="text-xs font-bold uppercase tracking-[0.24em] text-white/68">Music by mood and time</p>
+            <p className="text-xs font-bold uppercase tracking-[0.24em] text-white/68">{moodBeta ? "Mood Assistant beta" : "Music by mood and time"}</p>
             <h1 className="mt-2 break-words text-5xl font-black leading-none sm:text-7xl">{BRAND.name}</h1>
-            <p className="mt-3 max-w-2xl text-base leading-7 text-white/78">{radio.channel.strapline}</p>
-            {catalogue.isLoading ? (
+            <p className="mt-3 max-w-2xl text-base leading-7 text-white/78">{moodBeta ? "Describe what you’re in the mood for and start a personal YouTube playlist." : radio.channel.strapline}</p>
+            {moodBeta ? null : catalogue.isLoading ? (
               <p className="mt-3 inline-flex rounded-full border border-white/18 bg-black/22 px-3 py-1 text-xs font-semibold text-white/72">
                 Loading songs
               </p>
@@ -74,6 +84,10 @@ export function RadioPlayer() {
               <p className="mt-3 max-w-2xl rounded-md border border-amber-200/30 bg-amber-300/12 px-3 py-2 text-sm font-medium text-amber-50">
                 {catalogue.fallbackReason} {catalogue.diagnosticCode ? `(${catalogue.diagnosticCode})` : ""}
               </p>
+            ) : radio.playbackMode === "live" && !radio.broadcastActive ? (
+              <p className="mt-3 max-w-2xl rounded-md border border-amber-200/30 bg-amber-300/12 px-3 py-2 text-sm font-medium text-amber-50">
+                Live radio is off. An administrator must Start the broadcast; playback never starts from listener polling.
+              </p>
             ) : !radio.song ? (
               <p className="mt-3 max-w-2xl rounded-md border border-amber-200/30 bg-amber-300/12 px-3 py-2 text-sm font-medium text-amber-50">
                 Songs are being added to this channel.
@@ -84,7 +98,7 @@ export function RadioPlayer() {
               </p>
             ) : null}
           </div>
-          <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
+          {!moodBeta && <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
             <LiveListenerCount channelSlug={radio.channel.slug} channelName={radio.channel.name} />
             <div className="w-full rounded-lg border border-white/15 bg-black/28 p-4 text-left shadow-xl shadow-black/20 backdrop-blur sm:min-w-64 sm:text-right">
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/58">India Time</p>
@@ -93,14 +107,15 @@ export function RadioPlayer() {
               </time>
               <p className="text-sm text-white/70">{formattedDate} IST</p>
             </div>
-          </div>
+          </div>}
         </header>
 
-        <div className="grid flex-1 grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(340px,0.75fr)]">
+        <div className={moodBeta ? "w-full max-w-4xl flex-1" : "grid flex-1 grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(340px,0.75fr)]"}>
           <section className="min-w-0 space-y-5">
-            {radio.song ? (
+            {moodBeta && moodAssistant}
+            {radio.song && (!moodBeta || radio.playbackMode === "assistant") ? (
               <NowPlaying channel={radio.channel} song={radio.song} pendingScheduledSwitch={radio.pendingScheduledSwitch} />
-            ) : (
+            ) : moodBeta ? null : (
               <section className="rounded-lg border border-white/15 bg-black/30 p-5 shadow-2xl shadow-black/20 backdrop-blur-md" aria-label="No song assigned">
                 <p className="text-xs font-bold uppercase tracking-[0.18em] text-white/58">Now Playing</p>
                 <h2 className="mt-3 text-3xl font-black">Songs are being added to this channel.</h2>
@@ -108,12 +123,12 @@ export function RadioPlayer() {
               </section>
             )}
 
-            <section className="rounded-lg border border-white/15 bg-black/30 p-4 shadow-2xl shadow-black/20 backdrop-blur-md sm:p-5" aria-label="Playback controls">
+            {(!moodBeta || canPlayCurrentSong) && <section className="rounded-lg border border-white/15 bg-black/30 p-4 shadow-2xl shadow-black/20 backdrop-blur-md sm:p-5" aria-label="Playback controls">
               <div className="grid grid-cols-4 gap-2 sm:gap-3">
                 <button
                   type="button"
                   onClick={radio.previousTrack}
-                  disabled={!canPlayCurrentSong}
+                  disabled={!personalControlsEnabled}
                   className="flex min-h-12 items-center justify-center gap-2 rounded-md border border-white/20 bg-white/10 px-3 font-bold text-white transition hover:bg-white/18 focus:outline-none focus:ring-2 focus:ring-white"
                   aria-label="Previous song"
                 >
@@ -123,7 +138,7 @@ export function RadioPlayer() {
                 <button
                   type="button"
                   onClick={radio.toggleShuffle}
-                  disabled={!canPlayCurrentSong || !radio.shuffleAvailable}
+                  disabled={!personalControlsEnabled || !radio.shuffleAvailable}
                   aria-label={radio.shuffleEnabled ? "Disable shuffle" : "Enable shuffle"}
                   aria-pressed={radio.shuffleEnabled}
                   title={radio.shuffleAvailable ? "Shuffle this channel" : "Shuffle requires at least two songs"}
@@ -138,7 +153,7 @@ export function RadioPlayer() {
                   disabled={!canPlayCurrentSong}
                   className="flex min-h-12 items-center justify-center gap-2 rounded-md px-3 font-black text-black transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-white"
                   style={{ backgroundColor: radio.channel.palette.accent }}
-                  aria-label={radio.isPlaying ? "Pause radio" : "Start radio"}
+                  aria-label={moodBeta ? radio.isPlaying ? "Pause playlist" : "Play playlist" : radio.isPlaying ? "Pause radio" : "Start radio"}
                 >
                   {radio.isPlaying && !radio.playbackConfirmed ? <RefreshCw className="h-5 w-5 animate-spin" aria-hidden="true" /> : radio.isPlaying ? <Pause className="h-5 w-5" aria-hidden="true" /> : <Play className="h-5 w-5" aria-hidden="true" />}
                   <span className="hidden sm:inline">{radio.isPlaying && !radio.playbackConfirmed ? "Starting playback" : radio.isPlaying ? "Pause" : radio.resumeRequired ? "Tap to resume" : radio.autoplayBlocked ? "Tap to play" : "Start"}</span>
@@ -146,7 +161,7 @@ export function RadioPlayer() {
                 <button
                   type="button"
                   onClick={radio.nextTrack}
-                  disabled={!canPlayCurrentSong}
+                  disabled={!personalControlsEnabled}
                   className="flex min-h-12 items-center justify-center gap-2 rounded-md border border-white/20 bg-white/10 px-3 font-bold text-white transition hover:bg-white/18 focus:outline-none focus:ring-2 focus:ring-white"
                   aria-label="Next song"
                 >
@@ -175,7 +190,7 @@ export function RadioPlayer() {
                 <span className="w-10 text-right tabular-nums">{radio.volume}%</span>
               </label>
 
-              {radio.manualChannelSlug || radio.listenerOffset || radio.playbackMode === "assistant" ? (
+              {!moodBeta && (radio.manualChannelSlug || radio.listenerOffset || radio.playbackMode === "assistant") ? (
                 <button
                   type="button"
                   onClick={radio.resumeSchedule}
@@ -229,7 +244,7 @@ export function RadioPlayer() {
                   WhatsApp Share
                 </a>
               </div>
-            </section>
+            </section>}
 
             <YouTubePlayer
                 queueEntryId={canPlayCurrentSong && radio.song ? radio.song.assignmentId : null}
@@ -251,7 +266,7 @@ export function RadioPlayer() {
             <SponsorPlacement campaigns={sponsors} channelId={radio.channel.id ?? ""} placementType="now_playing" />
           </section>
 
-          <aside className="min-w-0 space-y-5">
+          {!moodBeta && <aside className="min-w-0 space-y-5">
             <section className="rounded-lg border border-white/15 bg-black/28 p-4 shadow-xl shadow-black/20 backdrop-blur-md" aria-label="Current channel">
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/58">Current Channel</p>
               <h2 className="mt-2 text-2xl font-black">{radio.channel.name}</h2>
@@ -267,17 +282,12 @@ export function RadioPlayer() {
                 </div>
                 <div>
                   <dt className="text-white/48">Playback mode</dt>
-                  <dd className="font-semibold">{radio.playbackMode === "live" ? "Scheduled live" : radio.playbackMode === "assistant" ? "Mood Assistant" : "Manual sequential"}</dd>
+                  <dd className="font-semibold">{radio.playbackMode === "live" && !radio.listenerOffset ? "Shared scheduled live" : radio.playbackMode === "assistant" ? "Mood Assistant" : "Personal channel"}</dd>
                 </div>
               </dl>
             </section>
 
-            <MoodAssistant
-              active={radio.playbackMode === "assistant"}
-              currentQueueIds={radio.assistantQueueIds}
-              playedSongIds={radio.assistantPlayedIds}
-              onActivate={radio.activateAssistantQueue}
-            />
+            {moodAssistant}
 
             <ChannelSelector
               channels={radio.channels}
@@ -291,12 +301,12 @@ export function RadioPlayer() {
             <ScheduleTimeline channels={radio.channels} activeChannelSlug={radio.channel.slug} nextChannelSlug={radio.nextChannel.slug} />
 
             <SponsorPlacement campaigns={sponsors} channelId={radio.channel.id ?? ""} placementType="channel" />
-          </aside>
+          </aside>}
         </div>
 
-        <Footer />
+        <Footer moodBeta={moodBeta} />
       </main>
-      <FeedbackButton channelId={radio.channel.id} songId={radio.song?.id} appVersion={process.env.NEXT_PUBLIC_APP_VERSION} />
+      {!moodBeta && <FeedbackButton channelId={radio.channel.id} channelSlug={radio.channel.slug} songId={radio.song?.id} appVersion={process.env.NEXT_PUBLIC_APP_VERSION} />}
       <ConsentBanner />
     </>
   );

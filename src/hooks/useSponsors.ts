@@ -3,10 +3,11 @@
 import { useEffect, useState } from "react";
 import type { PublicSponsorCampaign } from "@/lib/sponsorship/types";
 
-export function useSponsors() {
+export function useSponsors(enabled = true) {
   const [campaigns, setCampaigns] = useState<PublicSponsorCampaign[]>([]);
 
   useEffect(() => {
+    if (!enabled) return;
     let cancelled = false;
     fetch("/api/sponsors/active")
       .then((response) => (response.ok ? response.json() : { campaigns: [] }))
@@ -24,7 +25,7 @@ export function useSponsors() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [enabled]);
 
   return campaigns;
 }

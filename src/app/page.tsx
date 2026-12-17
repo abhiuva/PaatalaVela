@@ -1,5 +1,8 @@
 import { RadioPlayer } from "@/components/RadioPlayer";
 import { BRAND } from "@/config/brand";
+import { isMoodBeta } from "@/lib/radio/beta-mode";
+
+export const dynamic = "force-dynamic";
 
 export default function Home() {
   return (
@@ -20,7 +23,7 @@ export default function Home() {
           }),
         }}
       />
-      <RadioPlayer />
+      <RadioPlayer moodBeta={isMoodBeta()} />
     </>
   );
 }

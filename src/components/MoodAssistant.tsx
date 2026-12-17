@@ -7,6 +7,7 @@ import type { MoodAssistantResponse, MoodConversationTurn } from "@/lib/mood-ass
 import type { Song } from "@/types/radio";
 
 type MoodAssistantProps = {
+  beta?: boolean;
   active: boolean;
   currentQueueIds: string[];
   playedSongIds: string[];
@@ -20,8 +21,12 @@ function durationLabel(seconds: number) {
   return `${minutes} min`;
 }
 
-export function MoodAssistant({ active, currentQueueIds, playedSongIds, onActivate }: MoodAssistantProps) {
-  const [open, setOpen] = useState(false);
+function isUuid(value: string) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
+export function MoodAssistant({ beta = false, active, currentQueueIds, playedSongIds, onActivate }: MoodAssistantProps) {
+  const [open, setOpen] = useState(beta);
   const [message, setMessage] = useState("");
   const [lastMessage, setLastMessage] = useState("");
   const [language, setLanguage] = useState<"" | "te" | "hi" | "en">("");
@@ -69,14 +74,20 @@ export function MoodAssistant({ active, currentQueueIds, playedSongIds, onActiva
             ...currentQueueIds,
             ...playedSongIds,
             ...(repeat ? result?.playlist.map((item) => item.song.id) ?? [] : []),
-          ])],
+          ])].filter(isUuid),
+          currentQueueVideoIds: [...new Set(active || repeat ? result?.playlist.map((item) => item.song.youtubeVideoId) ?? [] : [])],
         }),
       });
       const payload = await response.json() as MoodAssistantResponse | { ok: false; message?: string; code?: string };
       if (!response.ok || !payload.ok) throw new Error("message" in payload && payload.message ? payload.message : "Unable to create a playlist.");
       setResult(payload);
-      setLastMessage(listenerMessage);
-      setConversation((current) => [...current, { role: "listener" as const, content: listenerMessage }, { role: "assistant" as const, content: payload.assistantResponse }].slice(-4));
+      const reason = (payload as MoodAssistantResponse & { candidateSource?: { reason?: string } }).candidateSource?.reason;
+      const blocked = beta && payload.playlist.length === 0 &&
+        (reason === "daily-cap" || reason === "protection-unavailable" || reason === "youtube-unavailable");
+      if (!blocked) {
+        setLastMessage(listenerMessage);
+        setConversation((current) => [...current, { role: "listener" as const, content: listenerMessage }, { role: "assistant" as const, content: payload.assistantResponse }].slice(-4));
+      }
       if (payload.clarificationRequired) {
         trackEvent("mood_clarification_requested", { session_id: getOrCreateSessionId(), generation_id: payload.generationId });
       } else if (payload.playlist.length === 0) {
@@ -94,7 +105,7 @@ export function MoodAssistant({ active, currentQueueIds, playedSongIds, onActiva
       if (payload.providerMode === "fallback") {
         trackEvent("mood_provider_fallback", { session_id: getOrCreateSessionId(), generation_id: payload.generationId });
       }
-      setMessage("");
+      if (!blocked) setMessage("");
       setStatus("idle");
     } catch (caught) {
       const messageText = caught instanceof Error ? caught.message : "Unable to create a playlist.";
@@ -115,7 +126,7 @@ export function MoodAssistant({ active, currentQueueIds, playedSongIds, onActiva
   return (
     <section className="overflow-hidden rounded-lg border border-amber-200/25 bg-neutral-950/72 text-white shadow-xl shadow-black/20 backdrop-blur-md" aria-labelledby="mood-assistant-heading">
       <button type="button" onClick={toggleOpen} aria-expanded={open} className="flex min-h-14 w-full items-center justify-between gap-3 px-4 text-left focus:outline-none focus:ring-2 focus:ring-inset focus:ring-amber-200">
-        <span className="flex items-center gap-3"><Sparkles className="h-5 w-5 text-amber-200" aria-hidden="true" /><span><strong id="mood-assistant-heading" className="block text-base">Mood Assistant</strong><span className="block text-xs text-white/60">Build a verified catalogue mix</span></span></span>
+        <span className="flex items-center gap-3"><Sparkles className="h-5 w-5 text-amber-200" aria-hidden="true" /><span><strong id="mood-assistant-heading" className="block text-base">Mood Assistant</strong><span className="block text-xs text-white/60">{beta ? "Create a YouTube playlist for your mood · Beta" : "Build a verified catalogue mix"}</span></span></span>
         {open ? <X className="h-5 w-5" aria-hidden="true" /> : <span className="text-sm font-bold text-amber-100">Open</span>}
       </button>
 
@@ -160,7 +171,9 @@ export function MoodAssistant({ active, currentQueueIds, playedSongIds, onActiva
         {error ? <p className="mt-3 text-sm font-semibold text-red-200" role="alert">{error}</p> : null}
         {result ? <div className="mt-5 border-t border-white/12 pt-4" aria-live="polite">
           <p className="text-sm font-semibold text-white/82">{result.assistantResponse}</p>
-          {result.providerMode === "fallback" ? <p className="mt-2 text-xs text-amber-100">Using CassettePlay&apos;s deterministic matching while the AI interpreter is unavailable.</p> : null}
+          {beta && active && result.playlist.length === 0 && !result.clarificationRequired ? <p className="mt-2 text-xs text-white/75">Your current playlist hasn’t changed.</p> : null}
+          {!beta && result.providerMode === "fallback" ? <p className="mt-2 text-xs text-amber-100">Using CassettePlay&apos;s deterministic matching while the AI interpreter is unavailable.</p> : null}
+          {!beta && result.candidateSource?.fallback ? <p className="mt-2 text-xs text-amber-100">{result.candidateSource.used === "catalogue" ? "Direct YouTube discovery was unavailable, so this mix uses the verified catalogue." : "One discovery source was unavailable, so this mix uses verified results from the available source."}</p> : null}
           {result.playlist.length > 0 ? <>
             <div className="mt-3 flex items-center justify-between text-xs text-white/58"><span>{result.playlist.length} songs</span><span>{durationLabel(result.playlistDurationSeconds)}</span></div>
             <ol className="mt-2 max-h-72 divide-y divide-white/10 overflow-y-auto">

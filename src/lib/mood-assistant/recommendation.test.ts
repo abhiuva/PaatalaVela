@@ -78,6 +78,11 @@ describe("Mood Assistant recommendation ranking", () => {
     expect(ranked.playlist.map((item) => item.song.id)).toEqual(["2"]);
   });
 
+  it("filters direct candidates by YouTube ID without putting that ID in the UUID queue field", () => {
+    const ranked = rankMoodPlaylist([candidate("1"), candidate("2")], intent({ songCount: 5 }), [], [candidate("1").youtubeVideoId]);
+    expect(ranked.playlist.map((item) => item.song.id)).toEqual(["2"]);
+  });
+
   it("diversifies singers, composers and films", () => {
     const songs = [
       candidate("1", { singers: ["Same"], composer: "Same", film: "Same" }),

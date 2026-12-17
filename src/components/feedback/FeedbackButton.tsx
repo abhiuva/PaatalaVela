@@ -15,14 +15,14 @@ const categoryLabels: Record<(typeof feedbackCategories)[number], string> = {
   other: "Other",
 };
 
-type Props = { channelId?: string | null; songId?: string | null; appVersion?: string };
+type Props = { channelId?: string | null; channelSlug?: string | null; songId?: string | null; appVersion?: string };
 type SubmitState = "idle" | "submitting" | "success" | "error";
 
 function newToken() {
   return crypto.randomUUID();
 }
 
-export function FeedbackButton({ channelId, songId, appVersion }: Props) {
+export function FeedbackButton({ channelId, channelSlug, songId, appVersion }: Props) {
   const [open, setOpen] = useState(false);
   const [rating, setRating] = useState<number | null>(null);
   const [comment, setComment] = useState("");
@@ -86,6 +86,7 @@ export function FeedbackButton({ channelId, songId, appVersion }: Props) {
           comment,
           category,
           channelId: uuidOrNull(channelId),
+          channelSlug: channelSlug ?? null,
           songId: uuidOrNull(songId),
           pagePath: window.location.pathname,
           anonymousSessionId: sessionId,

@@ -1,3 +1,4 @@
+import { isMoodBeta, unavailableInMoodBeta } from "@/lib/radio/beta-mode";
 import { NextResponse } from "next/server";
 import { catalogueRepository } from "@/lib/catalogue/repository";
 
@@ -13,6 +14,7 @@ export async function GET(
   _request: Request,
   context: { params: Promise<{ channelId: string }> },
 ) {
+  if (isMoodBeta()) return unavailableInMoodBeta("Radio channels");
   const { channelId } = await context.params;
   const result = await catalogueRepository.getChannelById(channelId);
 

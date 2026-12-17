@@ -60,6 +60,18 @@ export type MoodCandidate = Song & {
   classificationSource: "editorial" | "admin-approved" | null;
 };
 
+export type MoodCandidateSourceMode = "catalogue" | "youtube" | "hybrid";
+
+export type MoodBetaDiscoveryReason = "daily-cap" | "protection-unavailable" | "youtube-unavailable" | "no-matches";
+
+export type MoodCandidateSourceReport = {
+  requested: MoodCandidateSourceMode;
+  used: MoodCandidateSourceMode | "none";
+  fallback: boolean;
+  reason?: MoodBetaDiscoveryReason;
+  cached?: boolean;
+};
+
 export type MoodPlaylistItem = {
   song: Song;
   reason: string;
@@ -75,6 +87,7 @@ export type MoodAssistantResponse = {
   clarificationRequired: boolean;
   clarificationQuestion: string | null;
   providerMode: "provider" | "fallback";
+  candidateSource: MoodCandidateSourceReport;
   timings: {
     interpretationMs: number;
     catalogueMs: number;
@@ -95,6 +108,7 @@ export const moodAssistantRequestSchema = z.object({
     content: z.string().trim().min(1).max(300),
   }).strict()).max(4).default([]),
   currentQueueIds: z.array(z.string().uuid()).max(100).default([]),
+  currentQueueVideoIds: z.array(z.string().regex(/^[A-Za-z0-9_-]{11}$/)).max(100).default([]),
 }).strict();
 
 export type MoodAssistantRequest = z.infer<typeof moodAssistantRequestSchema>;

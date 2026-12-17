@@ -42,11 +42,13 @@ ANALYTICS_RETENTION_DAYS=90
 MOOD_AI_API_URL=
 MOOD_AI_API_KEY=
 MOOD_AI_MODEL=
+MOOD_CANDIDATE_SOURCE=catalogue
+MOOD_YOUTUBE_REGION=IN
 ```
 
 The public radio renders without Supabase by using local fallback data. Admin, takedown storage, song requests, pilot feedback, sponsorship storage, aggregate analytics and YouTube availability checks require Supabase. `SUPABASE_SERVICE_ROLE_KEY`, `YOUTUBE_API_KEY`, `SENTIMENT_API_KEY` and `ANALYTICS_INGESTION_SECRET` are server-only secrets; never expose them in browser code or commit real values.
 
-Mood Assistant uses the optional server-only `MOOD_AI_*` variables for intent interpretation and falls back to deterministic parsing when they are absent or unavailable. Verified playlist retrieval always requires Supabase; no catalogue dump is sent to the provider.
+Mood Assistant uses the optional server-only `MOOD_AI_*` variables for intent interpretation and falls back to deterministic parsing when they are absent or unavailable. Candidate discovery defaults to the verified catalogue. Set the server-only `MOOD_CANDIDATE_SOURCE` to `youtube` or `hybrid` to enable bounded YouTube Data API discovery; direct discovery safely falls back to the catalogue. No catalogue dump is sent to the intent provider.
 
 ## Supabase Setup
 
@@ -168,6 +170,8 @@ YOUTUBE_API_KEY
 MOOD_AI_API_URL
 MOOD_AI_API_KEY
 MOOD_AI_MODEL
+MOOD_CANDIDATE_SOURCE
+MOOD_YOUTUBE_REGION
 ANALYTICS_INGESTION_SECRET
 ANALYTICS_RETENTION_DAYS
 SENTIMENT_API_URL

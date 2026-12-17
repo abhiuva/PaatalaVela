@@ -11,6 +11,7 @@ vi.mock("@/lib/mood-assistant/service", () => ({
     clarificationRequired: false,
     clarificationQuestion: null,
     providerMode: "fallback",
+    candidateSource: { requested: "catalogue", used: "catalogue", fallback: false },
     timings: { interpretationMs: 1, catalogueMs: 1, rankingMs: 1, totalMs: 3 },
   }),
 }));
@@ -40,6 +41,17 @@ describe("POST /api/mood-assistant", () => {
     const response = await POST(request({ message: "Peaceful Telugu", currentQueueIds: [] }));
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ ok: true, generationId: "40000000-0000-4000-8000-000000000001" });
+  });
+
+  it("keeps direct YouTube IDs out of the UUID-only queue field", async () => {
+    const response = await POST(request({ message: "Peaceful Telugu", currentQueueIds: ["M7lc1UVf-VE"] }));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: "MOOD_ASSISTANT_INVALID_INPUT", field: "currentQueueIds.0" });
+  });
+
+  it("accepts validated direct-video exclusions in their dedicated field", async () => {
+    const response = await POST(request({ message: "Peaceful Telugu", currentQueueVideoIds: ["M7lc1UVf-VE"] }));
+    expect(response.status).toBe(200);
   });
 
   it("reports an unapplied catalogue migration as unavailable", async () => {

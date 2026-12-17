@@ -11,13 +11,14 @@ type ChannelLoadState = {
   status: "idle" | "loading" | "ready" | "error";
 };
 
-export function useCatalogue() {
+export function useCatalogue(enabled = true) {
   const [catalogue, setCatalogue] = useState<PublicCatalogue>(initialCatalogue);
   const [isLoading, setIsLoading] = useState(true);
   const [channelLoadState, setChannelLoadState] = useState<ChannelLoadState>({ channelId: null, status: "idle" });
   const channelRequestRef = useRef<{ id: number; controller: AbortController } | null>(null);
 
   useEffect(() => {
+    if (!enabled) return;
     const controller = new AbortController();
 
     fetch("/api/catalogue", { cache: "no-store", signal: controller.signal })
@@ -46,7 +47,7 @@ export function useCatalogue() {
     return () => {
       controller.abort();
     };
-  }, []);
+  }, [enabled]);
 
   const refreshChannel = useCallback(async (channelId: string) => {
     channelRequestRef.current?.controller.abort();

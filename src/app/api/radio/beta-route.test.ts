@@ -1,0 +1,88 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mock = vi.hoisted(() => ({
+  draft: vi.fn(),
+  published: vi.fn(),
+  live: vi.fn(),
+  start: vi.fn(),
+  feedbackList: vi.fn(),
+  append: vi.fn(),
+  quota: vi.fn(),
+}));
+
+vi.mock("@/lib/radio/store", () => ({ radioStore: mock }));
+vi.mock("@/lib/feedback/standalone-store", () => ({ feedbackStore: { list: mock.feedbackList, append: mock.append } }));
+vi.mock("@/lib/mood-assistant/beta-quota", () => ({ getMoodBetaQuotaStatus: mock.quota }));
+
+import { GET as adminGET, POST as adminPOST } from "./admin/route";
+import { GET as liveGET } from "./live/route";
+import { POST as feedbackPOST } from "../feedback/route";
+import { GET as catalogueGET } from "../catalogue/route";
+import { GET as channelGET } from "../catalogue/channels/[channelId]/route";
+
+const request = (action?: string, secret?: string) => new Request("http://localhost/api/radio/admin", {
+  method: action ? "POST" : "GET",
+  ...(secret ? { headers: { Authorization: `Bearer ${secret}` } } : {}),
+  ...(action ? { body: JSON.stringify({ action }) } : {}),
+});
+
+describe("Mood Assistant beta disables non-durable release features", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubEnv("CASSETTE_MOOD_BETA", "1");
+    vi.stubEnv("RADIO_ADMIN_SECRET", "local-test-secret");
+    vi.stubEnv("YOUTUBE_API_KEY", "never-echo-me");
+    mock.quota.mockResolvedValue({ available: true, enabled: true, used: 3, limit: 10, quotaDate: "2026-12-17", timeZone: "America/Los_Angeles" });
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("does not disclose quota or draft data without the server-side admin secret", async () => {
+    const response = await adminGET(request());
+    expect(response.status).toBe(401);
+    expect(response.headers.get("Cache-Control")).toContain("no-store");
+    expect(mock.quota).not.toHaveBeenCalled();
+    expect(mock.draft).not.toHaveBeenCalled();
+  });
+
+  it("shows only read-only beta configuration and quota to an admin", async () => {
+    const response = await adminGET(request(undefined, "local-test-secret"));
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(payload).toMatchObject({ mode: "mood-beta", youtubeKeyConfigured: true, quota: { used: 3, limit: 10 }, channels: "off", feedback: "off", liveRadio: "off" });
+    expect(JSON.stringify(payload)).not.toContain("never-echo-me");
+    expect(mock.published).not.toHaveBeenCalled();
+    expect(mock.feedbackList).not.toHaveBeenCalled();
+  });
+
+  it.each(["start", "end", "publish", "refresh", "addSong", "removeSong", "addChannel", "deleteChannel", "reviewFeedback"])("refuses %s via direct authenticated POST", async action => {
+    const response = await adminPOST(request(action, "local-test-secret"));
+    expect(response.status).toBe(503);
+    expect((await response.json()).code).toBe("UNAVAILABLE_IN_MOOD_BETA");
+    expect(mock.start).not.toHaveBeenCalled();
+  });
+
+  it("does not touch local data from public radio or feedback routes", async () => {
+    const response = await liveGET();
+    expect((await response.json()).active).toBe(false);
+    expect(mock.live).not.toHaveBeenCalled();
+    expect((await catalogueGET()).status).toBe(503);
+    expect((await channelGET(request(), { params: Promise.resolve({ channelId: "not-read" }) })).status).toBe(503);
+    expect(mock.published).not.toHaveBeenCalled();
+    expect((await feedbackPOST(request("feedback"))).status).toBe(503);
+    expect(mock.append).not.toHaveBeenCalled();
+  });
+
+  it("preserves normal mode's authenticated admin read and start", async () => {
+    vi.stubEnv("CASSETTE_MOOD_BETA", "");
+    mock.draft.mockResolvedValue(null);
+    mock.published.mockResolvedValue({ channels: [] });
+    mock.live.mockResolvedValue({ active: false });
+    mock.feedbackList.mockResolvedValue([]);
+    mock.start.mockResolvedValue({ active: true });
+    expect((await adminGET(request(undefined, "local-test-secret"))).status).toBe(200);
+    expect(mock.quota).not.toHaveBeenCalled();
+    expect(mock.published).toHaveBeenCalledOnce();
+    expect((await adminPOST(request("start", "local-test-secret"))).status).toBe(200);
+    expect(mock.start).toHaveBeenCalledOnce();
+  });
+});

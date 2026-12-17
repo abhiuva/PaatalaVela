@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { channels as localChannels } from "@/data/channels";
 import { getChannelBySlug, getNextChannel, getScheduledChannel } from "@/lib/schedule";
-import { calculateLivePlaybackPosition } from "@/lib/radio/live-position";
 import { buildChannelQueue, getAdjacentQueueIndex, getNextQueueIndex, type PlaybackMode } from "@/lib/radio/queue";
 import { initialPlaybackState, playbackReducer } from "@/lib/radio/playback-state";
 import { trackRadioEvent } from "@/lib/radio/analytics";
@@ -12,12 +11,11 @@ import { LEGACY_STORAGE_KEYS, STORAGE_KEYS } from "@/config/brand";
 import { readMigratedStorageValue } from "@/lib/storage/migrate";
 import type { Channel, ChannelSlug, Song } from "@/types/radio";
 import type { PlayerVisibilitySnapshot } from "@/types/youtube";
-import { resolveLiveVisibilityDecision } from "@/lib/radio/visibility";
+import type { LivePosition } from "@/lib/radio/standalone-types";
 
 const STORAGE_KEY = STORAGE_KEYS.playback;
 const VOLUME_STORAGE_KEY = STORAGE_KEYS.volume;
 const MANUAL_EXPIRY_MS = 12 * 60 * 60 * 1000;
-const BOUNDARY_GRACE_MS = 15 * 60 * 1000;
 const DRIFT_SECONDS = 5;
 
 type StoredPlayback = {
@@ -117,27 +115,6 @@ function deviceCategory() {
   return "desktop";
 }
 
-function findPlayableChannel(channels: Channel[], preferred: Channel, mode: PlaybackMode) {
-  const preferredQueue = buildChannelQueue(preferred, mode);
-  if (preferredQueue.items.length > 0) {
-    return { channel: preferred, queue: preferredQueue, fallbackReason: null };
-  }
-
-  for (const candidate of channels) {
-    if (mode === "live" && !candidate.scheduled) continue;
-    const queue = buildChannelQueue(candidate, mode);
-    if (queue.items.length > 0) {
-      return {
-        channel: candidate,
-        queue,
-        fallbackReason: `${preferred.name} is temporarily unavailable. Using ${candidate.name}.`,
-      };
-    }
-  }
-
-  return { channel: preferred, queue: preferredQueue, fallbackReason: `${preferred.name} is temporarily unavailable.` };
-}
-
 function assistantChannel(songs: Song[]): Channel {
   return {
     id: null,
@@ -156,7 +133,7 @@ function assistantChannel(songs: Song[]): Channel {
   };
 }
 
-export function useRadioPlayer(now: Date, availableChannels: Channel[] = localChannels) {
+export function useRadioPlayer(now: Date, availableChannels: Channel[] = localChannels, moodBeta = false) {
   const scheduledChannel = useMemo(() => getScheduledChannel(now, availableChannels), [availableChannels, now]);
   const [playbackState, dispatch] = useReducer(playbackReducer, initialPlaybackState);
   const [playbackMode, setPlaybackMode] = useState<PlaybackMode>("live");
@@ -178,10 +155,12 @@ export function useRadioPlayer(now: Date, availableChannels: Channel[] = localCh
   const [assistantSongs, setAssistantSongs] = useState<Song[]>([]);
   const [assistantGenerationId, setAssistantGenerationId] = useState<string | null>(null);
   const [assistantPlayedIds, setAssistantPlayedIds] = useState<string[]>([]);
+  const [broadcastActive, setBroadcastActive] = useState(false);
+  const [authoritativeLive, setAuthoritativeLive] = useState<LivePosition | null>(null);
+  const [liveSyncRevision, setLiveSyncRevision] = useState(0);
   const currentPositionRef = useRef(0);
   const lastHandledEndedKeyRef = useRef<string | null>(null);
   const failedQueueEntryIdsRef = useRef<Set<string>>(new Set());
-  const lastLiveSyncKeyRef = useRef<string | null>(null);
   const impressedChannelIdsRef = useRef<Set<string>>(new Set());
   const shuffleStateRef = useRef<ShuffleState | null>(null);
   const recentQueueEntriesRef = useRef<{ channelKey: string; ids: string[] }>({ channelKey: "", ids: [] });
@@ -190,11 +169,14 @@ export function useRadioPlayer(now: Date, availableChannels: Channel[] = localCh
   const didRestoreVolumeRef = useRef(false);
   const playerReadyRef = useRef(false);
   const assistantPlayedIdsRef = useRef<Set<string>>(new Set());
+  const authoritativeLiveRef = useRef<LivePosition | null>(null);
 
-  const selectedChannel = useMemo(
-    () => playbackMode === "assistant" ? assistantChannel(assistantSongs) : getChannelBySlug(channelSlug, availableChannels),
-    [assistantSongs, availableChannels, channelSlug, playbackMode],
-  );
+  const selectedChannel = useMemo(() => {
+    if (playbackMode === "assistant") return assistantChannel(assistantSongs);
+    const channel = availableChannels.find((item) => item.slug === channelSlug) ?? scheduledChannel;
+    if (playbackMode === "live" && !listenerOffset && authoritativeLive?.channelSlug === channel.slug) return { ...channel, songs: [authoritativeLive.song] };
+    return channel;
+  }, [assistantSongs, authoritativeLive, availableChannels, channelSlug, listenerOffset, playbackMode, scheduledChannel]);
   const selectedChannelReference = selectedChannel.id;
   const scheduledChannelReference = scheduledChannel.id;
   const queueMode = playbackMode === "live" ? "live" : "manual";
@@ -204,6 +186,47 @@ export function useRadioPlayer(now: Date, availableChannels: Channel[] = localCh
   const song = activeQueue.items[trackIndex] ?? null;
   const nextChannel = useMemo(() => getNextChannel(selectedChannel.slug, availableChannels), [availableChannels, selectedChannel.slug]);
   const pendingScheduledSwitch = playbackMode === "live" && scheduledChannel.slug !== selectedChannel.slug;
+
+  useEffect(() => {
+    if (moodBeta) return;
+    const controller = new AbortController();
+    let timeout: number | null = null;
+    const synchronise = async () => {
+      timeout = null;
+      const requestStarted = performance.now();
+      try {
+        const response = await fetch("/api/radio/live", { cache: "no-store", signal: controller.signal });
+        if (!response.ok) return;
+        const position = await response.json() as LivePosition | { active: false; serverTime: string };
+        if (!position.active) {
+          setBroadcastActive(false);
+          setAuthoritativeLive(null);
+          if (playbackMode === "live" && !listenerOffset) setIsPlaying(false);
+          timeout = window.setTimeout(synchronise, 2000);
+          return;
+        }
+        setBroadcastActive(true);
+        if (playbackMode === "live" && !listenerOffset) {
+          const transitSeconds = Math.max(0, (performance.now() - requestStarted) / 2000);
+          const target = Math.min((position.song.durationSeconds ?? Infinity) - 1, position.offsetSeconds + transitSeconds);
+          const previous = authoritativeLiveRef.current;
+          const changedTrack = previous?.sessionId !== position.sessionId || previous.song.youtubeVideoId !== position.song.youtubeVideoId || previous.manifestVersion !== position.manifestVersion;
+          authoritativeLiveRef.current = position;
+          setAuthoritativeLive(position);
+          setChannelSlug(position.channelSlug);
+          setCurrentQueueEntryId(position.song.assignmentId ?? null);
+          if (changedTrack || Math.abs(currentPositionRef.current - target) > DRIFT_SECONDS) {
+            setSeekSeconds(target);
+            setSeekRevision((current) => current + 1);
+          }
+        }
+        timeout = window.setTimeout(synchronise, Math.max(100, Math.min(2000, position.resyncAfterMs)));
+      } catch { /* retain the last known position during a transient poll failure */ }
+      if (timeout === null && !controller.signal.aborted) timeout = window.setTimeout(synchronise, 2000);
+    };
+    void synchronise();
+    return () => { controller.abort(); if (timeout !== null) window.clearTimeout(timeout); };
+  }, [listenerOffset, liveSyncRevision, moodBeta, playbackMode]);
 
   useEffect(() => {
     if (!song) return;
@@ -222,16 +245,6 @@ export function useRadioPlayer(now: Date, availableChannels: Channel[] = localCh
 
   const syncToLive = useCallback(
     (reason: "initial" | "return" | "boundary" | "visibility" | "error") => {
-      const playable = findPlayableChannel(availableChannels, scheduledChannel, "live");
-      const livePosition =
-        playable.queue.items.length > 0
-          ? calculateLivePlaybackPosition({
-              currentTime: new Date(),
-              channelStartHour: playable.channel.schedule.startHour,
-              songs: playable.queue.items,
-            })
-          : null;
-
       setPlaybackMode("live");
       setAssistantSongs([]);
       setAssistantGenerationId(null);
@@ -239,24 +252,20 @@ export function useRadioPlayer(now: Date, availableChannels: Channel[] = localCh
       setAssistantPlayedIds([]);
       setManualStartedScheduleSlug(null);
       setListenerOffset(false);
-      setChannelSlug(playable.channel.slug);
-      const liveItem = playable.queue.items.find((item) => item.id === livePosition?.songId) ?? playable.queue.items[0];
-      setCurrentQueueEntryId(liveItem?.assignmentId ?? null);
-      setSeekSeconds(livePosition?.seekSeconds ?? 0);
-      setSeekRevision((current) => current + 1);
-      setFallbackReason(playable.fallbackReason);
+      setFallbackReason(null);
       setAutoplayBlocked(false);
       setResumeRequired(false);
       setPlaybackNotice(null);
       setBoundaryStartedAt(null);
       failedQueueEntryIdsRef.current = new Set();
-      dispatch({ type: "RETURN_TO_LIVE", songId: livePosition?.songId ?? null });
+      setLiveSyncRevision((current) => current + 1);
+      dispatch({ type: "RETURN_TO_LIVE", songId: authoritativeLive?.song.id ?? null });
       trackRadioEvent(reason === "return" ? "returned_to_live" : "live_position_calculated", {
-        channel_id: playable.channel.id,
+        channel_id: null,
         drift_seconds: 0,
       });
     },
-    [availableChannels, scheduledChannel],
+    [authoritativeLive?.song.id],
   );
 
   useEffect(() => {
@@ -267,6 +276,7 @@ export function useRadioPlayer(now: Date, availableChannels: Channel[] = localCh
       const restoredVolume = stored?.volume ?? readVolume();
       didRestoreVolumeRef.current = true;
       setVolume(restoredVolume);
+      if (moodBeta) return;
       if (stored?.playbackMode === "manual" && stored.selectedManualChannelSlug) {
         const channel = availableChannels.find((item) => item.slug === stored.selectedManualChannelSlug);
         if (channel) {
@@ -292,7 +302,7 @@ export function useRadioPlayer(now: Date, availableChannels: Channel[] = localCh
     }, 0);
 
     return () => window.clearTimeout(timeout);
-  }, [availableChannels, scheduledChannel.slug, syncToLive]);
+  }, [availableChannels, moodBeta, scheduledChannel.slug, syncToLive]);
 
   useEffect(() => {
     const timeout = window.setTimeout(() => setShuffleEnabled(readShufflePreference(window.localStorage)), 0);
@@ -333,34 +343,7 @@ export function useRadioPlayer(now: Date, availableChannels: Channel[] = localCh
       return () => window.clearTimeout(timeout);
     }
 
-    if (playbackMode === "live" && scheduledChannel.slug !== selectedChannel.slug && !boundaryStartedAt) {
-      const timeout = window.setTimeout(() => {
-        setBoundaryStartedAt(Date.now());
-        dispatch({ type: "SCHEDULE_BOUNDARY" });
-      }, 0);
-      return () => window.clearTimeout(timeout);
-    }
   }, [boundaryStartedAt, manualStartedScheduleSlug, playbackMode, scheduledChannel.slug, selectedChannel.slug, syncToLive]);
-
-  useEffect(() => {
-    if (!boundaryStartedAt || !pendingScheduledSwitch) {
-      return;
-    }
-
-    if (Date.now() - boundaryStartedAt > BOUNDARY_GRACE_MS) {
-      const timeout = window.setTimeout(() => syncToLive("boundary"), 0);
-      return () => window.clearTimeout(timeout);
-    }
-  }, [boundaryStartedAt, pendingScheduledSwitch, now, syncToLive]);
-
-  useEffect(() => {
-    const syncKey = `${playbackMode}:${scheduledChannel.slug}:${availableChannels.map((channel) => `${channel.slug}:${channel.songs.length}`).join("|")}`;
-    if (playbackMode === "live" && !listenerOffset && lastLiveSyncKeyRef.current !== syncKey) {
-      lastLiveSyncKeyRef.current = syncKey;
-      const timeout = window.setTimeout(() => syncToLive("initial"), 0);
-      return () => window.clearTimeout(timeout);
-    }
-  }, [availableChannels, listenerOffset, playbackMode, scheduledChannel.slug, syncToLive]);
 
   const loadIndex = useCallback(
     (index: number, nextSeekSeconds = 0) => {
@@ -495,6 +478,7 @@ export function useRadioPlayer(now: Date, availableChannels: Channel[] = localCh
 
   const advanceQueue = useCallback(
     (direction: 1 | -1, userInitiated: boolean) => {
+      if (playbackMode === "live" && !listenerOffset) return;
       if (activeQueue.items.length === 0) return;
       if (userInitiated) {
         setHasUserInteracted(true);
@@ -519,14 +503,14 @@ export function useRadioPlayer(now: Date, availableChannels: Channel[] = localCh
       }
       loadIndex(nextIndex, 0);
     },
-    [activeQueue.items, assistantGenerationId, loadIndex, playbackMode, selectedChannel.id, selectedChannel.slug, shuffleEnabled, song],
+    [activeQueue.items, assistantGenerationId, listenerOffset, loadIndex, playbackMode, selectedChannel.id, selectedChannel.slug, shuffleEnabled, song],
   );
 
   const nextTrack = useCallback(() => advanceQueue(1, true), [advanceQueue]);
   const previousTrack = useCallback(() => advanceQueue(-1, true), [advanceQueue]);
 
   const toggleShuffle = useCallback(() => {
-    if (playbackMode === "assistant") return;
+    if (playbackMode === "assistant" || (playbackMode === "live" && !listenerOffset)) return;
     if (activeQueue.items.length <= 1) return;
     const enabled = !shuffleEnabled;
     writeShufflePreference(window.localStorage, enabled);
@@ -546,13 +530,14 @@ export function useRadioPlayer(now: Date, availableChannels: Channel[] = localCh
       previous_mode: shuffleEnabled ? "shuffle" : "normal",
       new_mode: enabled ? "shuffle" : "normal",
     });
-  }, [activeQueue.items, playbackMode, selectedChannel.id, selectedChannel.slug, selectedChannelReference, shuffleEnabled, song?.assignmentId]);
+  }, [activeQueue.items, listenerOffset, playbackMode, selectedChannel.id, selectedChannel.slug, selectedChannelReference, shuffleEnabled, song?.assignmentId]);
 
   const handleEnded = useCallback(() => {
     if (!song) {
       return;
     }
 
+    if (playbackMode === "live" && !listenerOffset) return;
     const endedKey = `${selectedChannel.id ?? selectedChannel.slug}:${song.assignmentId}:${seekRevision}`;
     if (lastHandledEndedKeyRef.current === endedKey) return;
 
@@ -572,13 +557,17 @@ export function useRadioPlayer(now: Date, availableChannels: Channel[] = localCh
     }
 
     advanceQueue(1, false);
-  }, [advanceQueue, pendingScheduledSwitch, seekRevision, selectedChannel, selectedChannelReference, song, syncToLive]);
+  }, [advanceQueue, listenerOffset, pendingScheduledSwitch, playbackMode, seekRevision, selectedChannel, selectedChannelReference, song, syncToLive]);
 
   const handlePlayerError = useCallback((code = 0) => {
     if (!song) {
       return;
     }
 
+    if (playbackMode === "live" && !listenerOffset) {
+      setPlaybackNotice("Live source is temporarily unavailable; waiting for the server timeline.");
+      return;
+    }
     failedQueueEntryIdsRef.current.add(song.assignmentId);
     setPlaybackNotice("Song unavailable, trying next.");
     const exhausted = failedQueueEntryIdsRef.current.size >= activeQueue.items.length;
@@ -625,7 +614,7 @@ export function useRadioPlayer(now: Date, availableChannels: Channel[] = localCh
       }
       offset += 1;
     }
-  }, [activeQueue.items, assistantGenerationId, loadIndex, playbackMode, selectedChannel.id, selectedChannel.slug, selectedChannelReference, shuffleEnabled, song, trackIndex]);
+  }, [activeQueue.items, assistantGenerationId, listenerOffset, loadIndex, playbackMode, selectedChannel.id, selectedChannel.slug, selectedChannelReference, shuffleEnabled, song, trackIndex]);
 
   const handlePlayerReady = useCallback(() => {
     if (playerReadyRef.current) return;
@@ -673,27 +662,8 @@ export function useRadioPlayer(now: Date, availableChannels: Channel[] = localCh
 
   const handleVisibilityResume = useCallback((snapshot: PlayerVisibilitySnapshot) => {
     if (Number.isFinite(snapshot.positionSeconds)) currentPositionRef.current = Math.max(0, snapshot.positionSeconds);
-    if (playbackMode !== "live" || listenerOffset || !song) return true;
-
-    const decision = resolveLiveVisibilityDecision({
-      scheduledChannel,
-      selectedChannel,
-      currentQueueEntryId: song.assignmentId,
-      currentPositionSeconds: snapshot.positionSeconds,
-      currentTime: new Date(),
-      driftToleranceSeconds: DRIFT_SECONDS,
-    });
-    if (decision.type === "switch") {
-      syncToLive("visibility");
-      return false;
-    }
-    if (decision.type === "seek") {
-      setSeekSeconds(decision.seekSeconds);
-      setSeekRevision((current) => current + 1);
-      trackRadioEvent("playback_resynchronised", { channel_id: selectedChannelReference, drift_seconds: Math.round(decision.driftSeconds) });
-    }
     return true;
-  }, [listenerOffset, playbackMode, scheduledChannel, selectedChannel, selectedChannelReference, song, syncToLive]);
+  }, []);
 
   const handlePositionChange = useCallback(
     (positionSeconds: number) => {
@@ -738,6 +708,7 @@ export function useRadioPlayer(now: Date, availableChannels: Channel[] = localCh
     playbackStatus: playbackState.status,
     playbackConfirmed: playbackState.status === "playing",
     playbackNotice,
+    broadcastActive,
     autoplayBlocked,
     resumeRequired,
     assistantGenerationId,

@@ -17,6 +17,14 @@ import { getAdminDashboardData, type AdminSong } from "@/lib/admin/data";
 import { eraOptions, languageOptions, moodOptions, occasionOptions } from "@/lib/catalogue/taxonomy";
 import { formatScheduleRange } from "@/lib/schedule";
 import type { EmbedStatus, TakedownStatus } from "@/types/database";
+import { isStandaloneRadio } from "@/lib/radio/mode";
+import { MoodBetaAdmin } from "@/app/radio-admin/mood-beta-admin";
+import { isMoodBeta } from "@/lib/radio/beta-mode";
+import { RadioAdmin } from "@/app/radio-admin/radio-admin";
+import { getAdminContext } from "@/lib/admin/auth";
+import ProtectedAdminLayout from "./(protected)/layout";
+
+export const dynamic = "force-dynamic";
 
 const embedStatuses: EmbedStatus[] = ["unchecked", "available", "unavailable", "embedding_disabled", "region_restricted"];
 const takedownStatuses: TakedownStatus[] = ["new", "reviewing", "accepted", "rejected"];
@@ -94,6 +102,14 @@ function SongEditForm({ song }: { song: AdminSong }) {
 }
 
 export default async function AdminPage() {
+  if (isMoodBeta()) return <MoodBetaAdmin />;
+  if (isStandaloneRadio()) return <RadioAdmin />;
+  const context = await getAdminContext();
+  if (context.status !== "ok") return <ProtectedAdminLayout>{null}</ProtectedAdminLayout>;
+  return <ProtectedAdminLayout><LegacyAdminPage /></ProtectedAdminLayout>;
+}
+
+async function LegacyAdminPage() {
   const data = await getAdminDashboardData();
   const activeSongs = data.songs.filter((song) => song.active);
   const unavailableSongs = data.songs.filter((song) => ["unavailable", "embedding_disabled", "region_restricted"].includes(song.embed_status));

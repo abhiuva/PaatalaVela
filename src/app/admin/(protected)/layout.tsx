@@ -3,10 +3,14 @@ import type { ReactNode } from "react";
 import { getAdminContext } from "@/lib/admin/auth";
 import { logoutAction } from "@/app/admin/actions";
 import { BRAND } from "@/config/brand";
+import { isMoodBeta } from "@/lib/radio/beta-mode";
+import { isStandaloneRadio } from "@/lib/radio/mode";
+import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
 export default async function ProtectedAdminLayout({ children }: { children: ReactNode }) {
+  if (isMoodBeta() || isStandaloneRadio()) redirect("/admin");
   const context = await getAdminContext();
 
   if (context.status !== "ok") {

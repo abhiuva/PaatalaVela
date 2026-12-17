@@ -23,6 +23,7 @@ export const feedbackInputSchema = z.object({
   comment: optionalText(1000),
   category: z.union([z.enum(feedbackCategories), z.literal("")]).nullish().transform((value) => value || null),
   channelId: optionalChannelUuid,
+  channelSlug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(80).nullish().transform((value) => value ?? null),
   songId: optionalUuid,
   pagePath: optionalText(300),
   anonymousSessionId: optionalText(120),

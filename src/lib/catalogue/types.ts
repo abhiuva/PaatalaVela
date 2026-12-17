@@ -1,6 +1,6 @@
 import type { Channel } from "@/types/radio";
 
-export type CatalogueSource = "supabase" | "local";
+export type CatalogueSource = "supabase" | "local" | "manifest";
 export type CatalogueDiagnosticCode =
   | "CATALOGUE_LOADING"
   | "CATALOGUE_CONFIG_MISSING"

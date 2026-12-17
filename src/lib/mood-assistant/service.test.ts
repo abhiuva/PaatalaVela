@@ -10,7 +10,7 @@ describe("Mood Assistant service", () => {
   it("falls back when the provider times out", async () => {
     const provider: MoodInterpreter = { interpret: vi.fn().mockRejectedValue(new DOMException("Timed out", "AbortError")) };
     const result = await generateMoodPlaylist(
-      { message: "Peaceful Telugu morning", selections: { songCount: 1 }, conversationContext: [], currentQueueIds: [] },
+      { message: "Peaceful Telugu morning", selections: { songCount: 1 }, conversationContext: [], currentQueueIds: [], currentQueueVideoIds: [] },
       { provider, candidates: async () => [fallbackCandidate], generationId: () => "40000000-0000-4000-8000-000000000001" },
     );
     expect(result.providerMode).toBe("fallback");
@@ -20,7 +20,7 @@ describe("Mood Assistant service", () => {
   it("falls back when provider output fails schema validation", async () => {
     const provider = { interpret: vi.fn().mockResolvedValue({ moods: ["invented"] }) } as unknown as MoodInterpreter;
     const result = await generateMoodPlaylist(
-      { message: "One Telugu song", selections: { songCount: 1 }, conversationContext: [], currentQueueIds: [] },
+      { message: "One Telugu song", selections: { songCount: 1 }, conversationContext: [], currentQueueIds: [], currentQueueVideoIds: [] },
       { provider, candidates: async () => [fallbackCandidate] },
     );
     expect(result.providerMode).toBe("fallback");
@@ -29,11 +29,24 @@ describe("Mood Assistant service", () => {
   it("returns bounded timing instrumentation without the raw request", async () => {
     let time = 0;
     const result = await generateMoodPlaylist(
-      { message: "Peaceful Telugu", selections: { songCount: 1 }, conversationContext: [], currentQueueIds: [] },
+      { message: "Peaceful Telugu", selections: { songCount: 1 }, conversationContext: [], currentQueueIds: [], currentQueueVideoIds: [] },
       { provider: null, candidates: async () => [fallbackCandidate], now: () => time += 25 },
     );
     expect(result.timings).toEqual({ interpretationMs: 25, catalogueMs: 25, rankingMs: 25, totalMs: 75 });
     expect(JSON.stringify(result)).not.toContain("Peaceful Telugu");
     expect(result.intent).not.toHaveProperty("confidence");
+  });
+
+  it("reports direct YouTube candidate usage without exposing configuration", async () => {
+    const result = await generateMoodPlaylist(
+      { message: "Peaceful Telugu", selections: { songCount: 1 }, conversationContext: [], currentQueueIds: [], currentQueueVideoIds: [] },
+      {
+        provider: null,
+        discovery: async () => ({ candidates: [fallbackCandidate], source: { requested: "youtube", used: "youtube", fallback: false } }),
+      },
+    );
+    expect(result.candidateSource).toEqual({ requested: "youtube", used: "youtube", fallback: false });
+    expect(result.assistantResponse).toContain("YouTube matches");
+    expect(JSON.stringify(result)).not.toContain("API_KEY");
   });
 });

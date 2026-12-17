@@ -1,10 +1,14 @@
 import Link from "next/link";
 import { LoginForm } from "@/app/admin/login/LoginForm";
 import { BRAND } from "@/config/brand";
+import { isMoodBeta } from "@/lib/radio/beta-mode";
+import { isStandaloneRadio } from "@/lib/radio/mode";
+import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
 export default function AdminLoginPage() {
+  if (isMoodBeta() || isStandaloneRadio()) redirect("/admin");
   return (
     <main className="min-h-screen bg-neutral-950 px-4 py-10 text-white">
       <section className="mx-auto max-w-md rounded-lg border border-white/15 bg-white/8 p-6 shadow-2xl shadow-black/30">

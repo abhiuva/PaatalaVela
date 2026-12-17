@@ -1,0 +1,14 @@
+# Standalone radio MVP
+
+This mode does not use Supabase. The public catalogue comes only from the last validated, explicitly published playlist manifest. The checked-in fallback is intentionally empty; old bundled video IDs are not treated as verified.
+
+Set `RADIO_DATA_DIR` to a writable persistent-volume directory, `RADIO_ADMIN_SECRET` to a strong server-only value, and `YOUTUBE_API_KEY` for admin refresh. Open `/radio-admin`; the secret is sent as an Authorization header and retained only in component memory. Missing secrets reject all mutations. Refresh uses channel profiles in `src/lib/radio/profiles.ts`, validates public/embeddable metadata and durations, and writes a draft atomically. A failed refresh does not touch the draft or published manifest. Review counts, then Publish. Start is rejected until every scheduled channel has tracks. Personal, non-scheduled channels may remain empty or be published independently.
+
+Start snapshots the published manifest into the live state and is idempotent. A later complete Publish is staged for the next deterministic IST schedule-slot boundary; connected listeners switch from the server response without interrupting the current slot. The public timeline uses server time, Asia/Kolkata slot boundaries and the session start, and clients poll at least every two seconds and at track/slot boundaries. Listeners must click Start to satisfy browser sound policy. Next and Shuffle are disabled while subscribed to shared live; selecting a personal channel enables local loop/shuffle. Mood Assistant retains its direct YouTube flow.
+
+YouTube discovery metadata and manifests remain local. Production use is not authorized. Before any production approval, add and verify an operational job that refreshes or deletes stored YouTube API metadata within 30 days, along with the required policy, rights, quota, and takedown review. Provider calls have a bounded deadline and retain the last working published set when discovery fails.
+
+This MVP supports exactly one Node.js instance with one writable persistent volume. Atomic rename prevents partial files, but there is no cross-host locking. It does not support multi-instance, serverless/read-only filesystems, or production cutover. Back up the volume and add distributed coordination/authentication before production use. Legacy Supabase admin, analytics, requests, sponsors and presence remain separate and may be inactive without Supabase.
+# Consolidated standalone admin
+
+When `RADIO_DATA_DIR` is configured (or the complete Supabase server configuration is absent), `/admin` is the standalone operations portal and `/radio-admin` is a compatible alias to the same experience. Draft changes never publish automatically. The six scheduled channels cannot be deleted in V1 because they form the complete 24-hour IST schedule; on-demand channels can be added or deleted in the draft and become public only after **Publish**.
