@@ -54,6 +54,23 @@ describe("Watch meal break service", () => {
     expect(params.get("q")).toEqual("Telugu comedy sketch official");
     expect(videos.map(video => video.id)).toEqual([ids[0]]);
   });
+  it.each([["hi", "Hindi", "hi-IN"], ["en", "English", "en-US"]] as const)("uses the selected %s language and excludes conflicting audio", async (language, label, audio) => {
+    const ids = ["validvideo1", "otherlng001", "metadatano1"];
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ items: ids.map(videoId => ({ id: { videoId } })) })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ items: [
+        item(ids[0], { snippet: { title: label + " Comedy", defaultAudioLanguage: audio } }),
+        item(ids[1], { snippet: { title: label + " Comedy", defaultAudioLanguage: "te" } }),
+        item(ids[2], { snippet: { title: label + " comedy sketch" } }),
+      ] })));
+    const reserve = vi.fn().mockResolvedValue(undefined);
+    const result = await discoverWatchVideos({ ...request, language }, { key: "fake", reserve, fetcher });
+    const params = new URL(String(fetcher.mock.calls[0][0])).searchParams;
+    expect(params.get("relevanceLanguage")).toBe(language);
+    expect(params.get("q")).toBe(label + " comedy sketch official");
+    expect(result.map(video => video.id)).toEqual([ids[0], ids[2]]);
+    expect(reserve).toHaveBeenCalledTimes(1);
+  });
   it("does not call YouTube when quota protection rejects", async () => {
     const fetcher = vi.fn();
     const reserve = vi.fn().mockRejectedValue(new MoodBetaQuotaError("daily-cap"));

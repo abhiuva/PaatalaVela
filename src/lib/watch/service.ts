@@ -2,7 +2,7 @@ import "server-only";
 import { iso8601DurationToSeconds } from "@/lib/youtube/import";
 import { reserveMoodBetaSearch, MoodBetaQuotaError } from "@/lib/mood-assistant/beta-quota";
 import { selectDurationCandidates } from "@/lib/timeboxed-selection";
-import type { WatchRequest, WatchResponse, WatchVideo } from "@/lib/watch/types";
+import { watchLanguageNames, type WatchRequest, type WatchResponse, type WatchVideo } from "@/lib/watch/types";
 
 const ROOT = "https://www.googleapis.com/youtube/v3";
 const LIMIT = 50;
@@ -10,14 +10,19 @@ const CACHE_TTL_MS = 300_000;
 const CACHE = new Map<string, { videos: WatchVideo[]; expires: number }>();
 const PENDING = new Map<string, Promise<WatchVideo[]>>();
 const genreQuery = {
-  comedy: "Telugu comedy sketch official",
-  "stand-up": "Telugu stand up comedy official",
-  "film-comedy": "Telugu movie comedy scene official",
+  comedy: "comedy sketch official",
+  "stand-up": "stand up comedy official",
+  "film-comedy": "movie comedy scene official",
 };
 const genreTerms = {
-  comedy: /comedy|funny|humou?r|హాస్య|కామెడీ/i,
-  "stand-up": /stand[ -]?up|స్టాండ్.?అప్/i,
-  "film-comedy": /(?:film|movie|scene|cinema|సినిమా).*(?:comedy|funny|హాస్య|కామెడీ)|(?:comedy|funny|హాస్య|కామెడీ).*(?:film|movie|scene|cinema|సినిమా)/i,
+  comedy: /comedy|funny|humou?r|హాస్య|కామెడీ|कॉमेडी|हास्य|मज़ाक|मजाक/i,
+  "stand-up": /stand[ -]?up|స్టాండ్.?అప్|स्टैंड.?अप|स्टैण्ड.?अप/i,
+  "film-comedy": /(?:film|movie|scene|cinema|సినిమా|फिल्म|फ़िल्म|सिनेमा).*(?:comedy|funny|హాస్య|కామెడీ|कॉमेडी|हास्य)|(?:comedy|funny|హాస్య|కామెడీ|कॉमेडी|हास्य).*(?:film|movie|scene|cinema|సినిమా|फिल्म|फ़िल्म|सिनेमा)/i,
+};
+const languageHints = {
+  te: /\btelugu\b|[\u0C00-\u0C7F]/i,
+  hi: /\bhindi\b|[\u0900-\u097F]/i,
+  en: /\benglish\b/i,
 };
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 type VideoItem = {
@@ -27,7 +32,7 @@ type VideoItem = {
   status?: { embeddable?: boolean; privacyStatus?: string; uploadStatus?: string };
 };
 
-function candidate(item: VideoItem, genre: WatchRequest["genre"], region: string): WatchVideo | null {
+function candidate(item: VideoItem, genre: WatchRequest["genre"], language: WatchRequest["language"], region: string): WatchVideo | null {
   const snippet = item.snippet;
   const duration = iso8601DurationToSeconds(item.contentDetails?.duration);
   const restriction = item.contentDetails?.regionRestriction;
@@ -36,9 +41,9 @@ function candidate(item: VideoItem, genre: WatchRequest["genre"], region: string
       (snippet.liveBroadcastContent && snippet.liveBroadcastContent !== "none") ||
       restriction?.blocked?.includes(region) || (restriction?.allowed && !restriction.allowed.includes(region))) return null;
   const audio = snippet.defaultAudioLanguage?.toLowerCase().split("-")[0];
-  if (audio && audio !== "und" && audio !== "te") return null;
+  if (audio && audio !== "und" && audio !== language) return null;
   const text = snippet.title + " " + (snippet.description ?? "");
-  const languageHint = audio === "te" || snippet.defaultLanguage?.toLowerCase().split("-")[0] === "te" || /\btelugu\b|[\u0C00-\u0C7F]/i.test(text);
+  const languageHint = audio === language || snippet.defaultLanguage?.toLowerCase().split("-")[0] === language || languageHints[language].test(text);
   if (!languageHint || !genreTerms[genre].test(text)) return null;
   return {
     id: item.id,
@@ -65,7 +70,7 @@ export async function discoverWatchVideos(input: Pick<WatchRequest, "genre" | "l
   };
   await (options.reserve ?? reserveMoodBetaSearch)();
   const result = await get<{ items?: { id?: { videoId?: string } }[] }>("/search", {
-    part: "snippet", type: "video", q: genreQuery[input.genre], relevanceLanguage: "te",
+    part: "snippet", type: "video", q: watchLanguageNames[input.language] + " " + genreQuery[input.genre], relevanceLanguage: input.language,
     regionCode: region, videoEmbeddable: "true", videoSyndicated: "true", safeSearch: "strict",
     order: "relevance", maxResults: String(LIMIT),
   });
@@ -75,7 +80,7 @@ export async function discoverWatchVideos(input: Pick<WatchRequest, "genre" | "l
   const lookup = new Map((details.items ?? []).map(item => [item.id, item]));
   return ids.map(id => lookup.get(id)).flatMap(item => {
     if (!item) return [];
-    const video = candidate(item, input.genre, region);
+    const video = candidate(item, input.genre, input.language, region);
     return video ? [video] : [];
   });
 }

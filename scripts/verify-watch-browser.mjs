@@ -18,7 +18,7 @@ try {
       const request = route.request().postDataJSON();
       assert.equal(request.meal, 'lunch');
       assert.equal(request.minutes, 30);
-      assert.equal(request.language, 'te');
+      assert.equal(request.language, 'hi');
       requests++;
       return route.fulfill({status: 200, json: requests === 1
         ? {ok: true, videos, durationSeconds: 1860, targetSeconds: 1800, fulfilled: true}
@@ -45,6 +45,7 @@ try {
   await page.getByRole('heading', {name: 'Enjoy your break.'}).waitFor();
   await page.getByLabel('Meal', {exact:true}).selectOption('lunch');
   assert.equal(await page.getByLabel('Meal', {exact:true}).inputValue(), 'lunch');
+  await page.getByLabel('Language', {exact:true}).selectOption('hi');
   await page.getByRole('button',{name:'Create my session'}).click();
   await page.getByText('Your 30 min break has a 31 min session ready.').waitFor();
   assert.equal(await page.evaluate(()=>window.__played.length),0);

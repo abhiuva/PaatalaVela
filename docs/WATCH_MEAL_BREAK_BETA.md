@@ -2,15 +2,15 @@
 
 ## Release order
 1. Listen: stabilize changing a playlist and duration matching. Release and verify separately.
-2. Watch: test Telugu comedy during lunch and dinner (beta-user feedback).
+2. Watch: test comedy in Telugu, Hindi or English during lunch and dinner (beta-user feedback).
 3. Live Radio: separately restore operator-controlled shared broadcast after persisted schedule/state and multi-browser sync QA.
 4. Live Channel: planned revenue job; validate rights, distribution model and sponsorship separately. Never sell access to embedded YouTube content, hide attribution or interfere with ads.
 
 Individual mood channels remain locked. Do not disable CASSETTE_MOOD_BETA to launch Watch or modify production flags from this branch.
 
 ## Watch scope
-- Separate Watch mode from Listen, mobile-first, lunch/dinner, 15/30/45 minutes, Telugu comedy sketches, stand-up or film comedy.
-- Search public embeddable YouTube videos. Strict safe-search and region checks; reject blocked, unavailable, live, durationless, explicitly non-Telugu and genre-inconsistent metadata. Metadata is an imperfect relevance signal, not a guarantee of suitability or an assertion of rights.
+- Separate Watch mode from Listen, mobile-first, lunch/dinner, 15/30/45 minutes, Telugu, Hindi or English comedy sketches, stand-up or film comedy.
+- Search public embeddable YouTube videos. Strict safe-search and region checks; reject blocked, unavailable, live, durationless, explicit audio-language mismatches and genre-inconsistent metadata. Metadata is an imperfect relevance signal, not a guarantee of suitability or an assertion of rights.
 - Exact duration first; otherwise smallest achievable overshoot. A partial collection is explicitly labeled. Actual ads may extend time. Each session ends, never auto-loops. Playback starts only after explicit user choice, with a visible YouTube player; hidden-tab playback is paused and the next launch needs a user action.
 - No new database or accounts, no raw free text, no user watch history persisted. Shared existing daily YouTube search cap and fail-closed blob reservation; each cache miss uses one search and one batched metadata lookup, cache keyed by controlled genre and language for five minutes.
 - Feature gated: CASSETTE_WATCH_BETA=1 and CASSETTE_MOOD_BETA=1, correct MOOD_BETA_SCOPE, existing YOUTUBE_API_KEY configured server-side. Off by default. Do not increase the global cap just for Watch.

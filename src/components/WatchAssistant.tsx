@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { YouTubePlayer } from "@/components/YouTubePlayer";
-import type { WatchRequest, WatchResponse, WatchVideo } from "@/lib/watch/types";
+import { watchLanguageNames, type WatchRequest, type WatchResponse, type WatchVideo } from "@/lib/watch/types";
 
 const button = "min-h-11 rounded-lg border border-white/20 bg-white/10 px-4 py-2 font-bold text-white hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-amber-200 disabled:opacity-50";
 const control = "mt-1 min-h-11 w-full rounded-lg border border-white/20 bg-neutral-900 p-2 text-white";
@@ -22,6 +22,8 @@ function availability(result: WatchResponse) {
 export function WatchAssistant() {
   const [ready, setReady] = useState(false);
   const [meal, setMeal] = useState<WatchRequest["meal"]>("dinner");
+  const [language, setLanguage] = useState<WatchRequest["language"]>("te");
+  const [resultLanguage, setResultLanguage] = useState<WatchRequest["language"]>("te");
   const [genre, setGenre] = useState<WatchRequest["genre"]>("comedy");
   const [minutes, setMinutes] = useState<WatchRequest["minutes"]>(30);
   const [result, setResult] = useState<WatchResponse | null>(null);
@@ -52,11 +54,12 @@ export function WatchAssistant() {
       const response = await fetch("/api/watch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ meal, genre, minutes, language: "te", excludeVideoIds: regenerate ? result?.videos.map(video => video.id) ?? [] : [] }),
+        body: JSON.stringify({ meal, genre, minutes, language, excludeVideoIds: regenerate ? result?.videos.map(video => video.id) ?? [] : [] }),
       });
       const payload = await response.json();
       if (!response.ok || !payload.ok) throw new Error(payload.message ?? "Unable to build a session.");
       setResult(payload);
+      setResultLanguage(language);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to build a session.");
     } finally {
@@ -101,22 +104,23 @@ export function WatchAssistant() {
       </nav>
       <p className="text-xs font-bold uppercase tracking-[0.24em] text-amber-200">CassettePlay · Watch beta</p>
       <h1 className="mt-2 text-4xl font-black sm:text-6xl">Enjoy your break.</h1>
-      <p className="mt-3 max-w-2xl text-white/75">Tell us how much time you have. We'll find a time-boxed collection of Telugu comedy videos from YouTube, so you can eat without scrolling.</p>
+      <p className="mt-3 max-w-2xl text-white/75">Tell us how much time you have. We'll find a time-boxed collection of comedy videos in your chosen language from YouTube, so you can eat without scrolling.</p>
     </header>
     <section className="rounded-2xl border border-white/15 bg-white/5 p-5">
       <h2 className="text-xl font-bold">Plan your meal break</h2>
-      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="text-sm font-semibold">Meal<select disabled={!ready || busy} aria-label="Meal" className={control} value={meal} onChange={e => setMeal(e.target.value as WatchRequest["meal"])}><option value="lunch">Lunch break</option><option value="dinner">Dinner break</option></select></label>
+        <label className="text-sm font-semibold">Language<select disabled={!ready || busy} aria-label="Language" className={control} value={language} onChange={e => setLanguage(e.target.value as WatchRequest["language"])}>{Object.entries(watchLanguageNames).map(([code,name]) => <option key={code} value={code}>{name}</option>)}</select></label>
         <label className="text-sm font-semibold">Comedy style<select disabled={!ready || busy} aria-label="Comedy style" className={control} value={genre} onChange={e => setGenre(e.target.value as WatchRequest["genre"])}><option value="comedy">Comedy sketches</option><option value="stand-up">Stand-up</option><option value="film-comedy">Movie comedy scenes</option></select></label>
         <label className="text-sm font-semibold">Time available<select disabled={!ready || busy} aria-label="Time available" className={control} value={minutes} onChange={e => setMinutes(Number(e.target.value) as WatchRequest["minutes"])}><option value={15}>15 minutes</option><option value={30}>30 minutes</option><option value={45}>45 minutes</option></select></label>
       </div>
-      <p className="mt-3 text-xs text-white/65">Language: Telugu · Source: YouTube · Matches based on video metadata, not a review of full video content.</p>
+      <p className="mt-3 text-xs text-white/65">Source: YouTube · Matches based on video metadata, not a review of full video content.</p>
       <button type="button" className="mt-4 min-h-12 w-full rounded-lg bg-amber-200 px-4 font-black text-neutral-950 disabled:opacity-50" disabled={!ready || busy} onClick={() => void generate(false)}>{busy ? "Finding videos…" : "Create my session"}</button>
       {error && <p role="alert" className="mt-3 text-red-200">{error}</p>}
       {result && <div aria-live="polite" className="mt-5 border-t border-white/15 pt-4">
         <p className={result.fulfilled ? "font-bold text-amber-100" : "font-bold text-white/80"}>{availability(result)}</p>
         {result.videos.length > 0 && <>
-          <p className="mt-1 text-sm text-white/65">{result.videos.length} videos · {duration(result.durationSeconds)} · YouTube advertisements may add time.</p>
+          <p className="mt-1 text-sm text-white/65">{watchLanguageNames[resultLanguage]} · {result.videos.length} videos · {duration(result.durationSeconds)} · YouTube advertisements may add time.</p>
           <ol className="mt-3 divide-y divide-white/10">
             {result.videos.map((video, i) => <li key={video.id} className="flex gap-3 py-3">
               <span className="text-white/50">{i + 1}</span>
