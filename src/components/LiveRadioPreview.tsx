@@ -6,7 +6,7 @@ import { channels } from "@/data/channels";
 import { isPermanentEmbedError, radioPlaybackMessage } from "@/lib/radio/embed-errors";
 import type { LivePosition } from "@/lib/radio/standalone-types";
 
-export function LiveRadioPreview({trafficBeta, watchBeta}:{trafficBeta:boolean;watchBeta:boolean}) {
+export function LiveRadioPreview({trafficBeta, watchBeta,localPreview=true}:{trafficBeta:boolean;watchBeta:boolean;localPreview?:boolean}) {
   const [position,setPosition]=useState<LivePosition|null>(null);
   const [status,setStatus]=useState("Checking broadcast…");
   const [playing,setPlaying]=useState(false);
@@ -34,7 +34,7 @@ export function LiveRadioPreview({trafficBeta, watchBeta}:{trafficBeta:boolean;w
           if(currentKey.current!==key) {
             currentKey.current=key;setConfirmed(null);setBlocked(null);setPlaybackMessage("");setRetryPlayer(false);setSeek(data.offsetSeconds);setRevision(value=>value+1);
           }
-          setPosition(data);setStatus("On air · local preview");
+          setPosition(data);setStatus(localPreview?"On air · local preview":"On air · shared station");
         }else{
           currentKey.current="";setPosition(null);setPlaying(false);setConfirmed(null);setBlocked(null);setPlaybackMessage("");setStatus("Off air · waiting for administrator");
         }
@@ -45,7 +45,7 @@ export function LiveRadioPreview({trafficBeta, watchBeta}:{trafficBeta:boolean;w
     const hidden=()=>{if(document.visibilityState==="hidden")setPlaying(false);};
     document.addEventListener("visibilitychange",hidden);
     return()=>{cancelled=true;if(timer)clearTimeout(timer);document.removeEventListener("visibilitychange",hidden);};
-  },[]);
+  },[localPreview]);
   function join() {
     if(!position)return;
     setSeek(position.offsetSeconds);setRevision(value=>value+1);setJoined(true);setPlaying(true);
@@ -62,7 +62,7 @@ export function LiveRadioPreview({trafficBeta, watchBeta}:{trafficBeta:boolean;w
   }
   return <main className="mx-auto min-h-screen max-w-4xl px-4 py-6 text-white sm:px-8">
     <nav className="mb-6 flex flex-wrap gap-4 text-sm font-bold"><a href="/">Listen</a>{watchBeta&&<a href="/watch">Watch</a>}<span className="text-amber-200">Live Radio</span></nav>
-    <p className="text-xs font-bold uppercase tracking-[0.2em] text-amber-200">CassettePlay · local preview</p>
+    <p className="text-xs font-bold uppercase tracking-[0.2em] text-amber-200">CassettePlay · {localPreview?"local preview":"Live Radio beta"}</p>
     <h1 className="mt-2 text-4xl font-black">Live Radio</h1>
     <p className="mt-3 text-white/75">One scheduled station. Everyone joins the same server timeline; availability, ads and browser playback may add individual delay.</p>
     {trafficBeta&&<div className="mt-4"><BetaTraffic enabled/></div>}
@@ -87,6 +87,6 @@ export function LiveRadioPreview({trafficBeta, watchBeta}:{trafficBeta:boolean;w
         <div className="mt-4 flex gap-3"><button className="rounded-lg bg-amber-200 px-4 py-3 font-bold text-black" onClick={()=>playing?setPlaying(false):join()}>{playing?"Pause":blocked?"Join when available":"Join live"}</button><button disabled={blocked!==null} className="rounded-lg border border-white/25 px-4 py-3 font-bold disabled:opacity-50" onClick={join}>Resync to live</button></div>
       </>:<p className="mt-3 text-white/75">The administrator controls when the station starts and ends.</p>}
     </section>
-    <p className="mt-6 text-sm text-white/60">Mood channels remain locked. <a className="underline" href="/admin">Local admin</a></p>
+    <p className="mt-6 text-sm text-white/60">Mood channels remain locked. <a className="underline" href="/admin">Radio admin</a></p>
   </main>;
 }

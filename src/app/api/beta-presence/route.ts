@@ -6,8 +6,12 @@ const headers = { "Cache-Control": "no-store" };
 const rates = new Map<string, { count: number; resetAt: number }>();
 export const dynamic = "force-dynamic";
 const fail = (status: number) => NextResponse.json({ ok: false }, {status, headers});
-export async function GET() {
+export async function GET(request:Request) {
   if (!isTrafficBeta()) return fail(404);
+  const now=Date.now();
+  for (const [key,bucket] of rates) if(bucket.resetAt<=now)rates.delete(key);
+  const key="read:"+createHash("sha256").update(request.headers.get("x-forwarded-for")?.split(",")[0]??"local").digest("hex");
+  if((rates.size>=1000&&!rates.has(key))||consumeRateLimit(rates,key,now,120,60_000))return fail(429);
   try { return NextResponse.json({ ok: true, ...await getBetaPresenceCounts() }, {headers}); }
   catch { return fail(503); }
 }

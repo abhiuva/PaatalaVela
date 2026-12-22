@@ -9,9 +9,14 @@ const mock = vi.hoisted(() => ({
   feedbackList: vi.fn(),
   append: vi.fn(),
   quota: vi.fn(),
+  hostedLive: vi.fn(),
+  hostedStart: vi.fn(),
+  hostedEnd: vi.fn(),
+  hostedPublished: vi.fn(),
 }));
 
 vi.mock("@/lib/radio/store", () => ({ radioStore: mock }));
+vi.mock("@/lib/radio/hosted-beta-store",()=>({hostedBetaRadioStore:{live:mock.hostedLive,start:mock.hostedStart,end:mock.hostedEnd,published:mock.hostedPublished}}));
 vi.mock("@/lib/feedback/standalone-store", () => ({ feedbackStore: { list: mock.feedbackList, append: mock.append } }));
 vi.mock("@/lib/mood-assistant/beta-quota", () => ({ getMoodBetaQuotaStatus: mock.quota }));
 
@@ -94,6 +99,21 @@ describe("Mood Assistant beta disables non-durable release features", () => {
     vi.stubEnv("NETLIFY","true");
     expect((await adminPOST(request("start","local-test-secret"))).status).toBe(503);
     expect(mock.start).not.toHaveBeenCalled();
+  });
+
+  it("uses shared hosted storage and never opens local catalogue in production",async()=>{
+    vi.stubEnv("CASSETTE_HOSTED_RADIO_BETA","1");
+    vi.stubEnv("MOOD_BETA_SCOPE","production");
+    mock.hostedStart.mockResolvedValue({active:true});
+    mock.hostedEnd.mockResolvedValue({active:false});
+    expect((await adminPOST(request("start","local-test-secret"))).status).toBe(200);
+    expect((await adminPOST(request("end","local-test-secret"))).status).toBe(200);
+    expect((await adminPOST(request("addSong","local-test-secret"))).status).toBe(503);
+    expect(mock.hostedStart).toHaveBeenCalledOnce();
+    expect(mock.start).not.toHaveBeenCalled();
+    expect((await catalogueGET()).status).toBe(503);
+    mock.hostedLive.mockRejectedValue(new Error("blob unavailable"));
+    expect((await liveGET()).status).toBe(503);
   });
 
   it("preserves normal mode's authenticated admin read and start", async () => {

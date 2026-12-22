@@ -20,3 +20,9 @@ export function isLocalRadioPreview() {
     process.env.MOOD_BETA_SCOPE === "preview" && process.env.NETLIFY !== "true" &&
     Boolean(process.env.RADIO_DATA_DIR);
 }
+
+export function isHostedRadioBeta() {
+  return isMoodBeta() && process.env.CASSETTE_HOSTED_RADIO_BETA === "1" &&
+    (process.env.MOOD_BETA_SCOPE === "production" || process.env.MOOD_BETA_SCOPE === "preview");
+}
+export function isRadioBetaAvailable() { return isHostedRadioBeta() || isLocalRadioPreview(); }

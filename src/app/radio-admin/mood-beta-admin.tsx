@@ -7,6 +7,8 @@ type BetaStatus = {
   mode: "mood-beta";
   youtubeKeyConfigured: boolean;
   localRadioAvailable?: boolean;
+  radioAvailable?: boolean;
+  radioStorageAvailable?: boolean;
   radioReady?: boolean;
   liveRadio?: "on" | "off";
   quota: {
@@ -89,17 +91,17 @@ export function MoodBetaAdmin() {
             </p>
           </section>
         </div>
-        {status.localRadioAvailable && <section className="rounded border border-white/15 p-4">
-          <h2 className="font-black text-xl">Local Live Radio: {status.liveRadio === "on" ? "on air" : "off air"}</h2>
-          <p className="mt-2 text-sm text-white/75">Preview only. No public broadcast or mood-channel changes.</p>
+        {status.radioAvailable && <section className="rounded border border-white/15 p-4">
+          <h2 className="font-black text-xl">{status.localRadioAvailable?"Local Live Radio":"Live Radio"}: {status.liveRadio === "on" ? "on air" : "off air"}</h2>
+          <p className="mt-2 text-sm text-white/75">{status.localRadioAvailable?"Preview only. No public broadcast or mood-channel changes.":"Shared broadcast. Start and End affect all listeners. Mood channels remain locked."}</p>
           <div className="mt-3 flex gap-3">
-            <button type="button" disabled={busy || !status.radioReady || status.liveRadio==="on"} onClick={()=>void radioAction("start")} className="rounded bg-emerald-200 px-4 py-2 font-bold text-black disabled:opacity-50">Start local radio</button>
-            <button type="button" disabled={busy || status.liveRadio!=="on"} onClick={()=>void radioAction("end")} className="rounded border border-white/20 px-4 py-2 font-bold disabled:opacity-50">End local radio</button>
+            <button type="button" disabled={busy || !status.radioStorageAvailable || !status.radioReady || status.liveRadio==="on"} onClick={()=>void radioAction("start")} className="rounded bg-emerald-200 px-4 py-2 font-bold text-black disabled:opacity-50">Start radio</button>
+            <button type="button" disabled={busy || !status.radioStorageAvailable || status.liveRadio!=="on"} onClick={()=>void radioAction("end")} className="rounded border border-white/20 px-4 py-2 font-bold disabled:opacity-50">End radio</button>
           </div>
         </section>}
         <section aria-labelledby="beta-release" className="rounded border border-white/15 p-4">
           <h2 id="beta-release" className="text-xl font-black">Release scope</h2>
-          <dl className="mt-3 grid gap-4 sm:grid-cols-3">{deferredFeatures.filter(({ title }) => !status.localRadioAvailable || !title.startsWith("Live radio")).map(({ title, detail }) => <div key={title}><dt className="font-bold">{title}</dt><dd className="mt-1 text-sm text-white/70">{detail}</dd></div>)}</dl>
+          <dl className="mt-3 grid gap-4 sm:grid-cols-3">{deferredFeatures.filter(({ title }) => !status.radioAvailable || !title.startsWith("Live radio")).map(({ title, detail }) => <div key={title}><dt className="font-bold">{title}</dt><dd className="mt-1 text-sm text-white/70">{detail}</dd></div>)}</dl>
         </section>
         <section aria-labelledby="beta-kpis" className="rounded border border-white/15 p-4">
           <h2 id="beta-kpis" className="text-xl font-black">KPI reference</h2>

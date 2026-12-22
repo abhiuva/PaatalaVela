@@ -1,6 +1,7 @@
-import { isMoodBeta, isLocalRadioPreview, betaNoStore, unavailableInMoodBeta } from "@/lib/radio/beta-mode";
+import { isMoodBeta, isLocalRadioPreview, isHostedRadioBeta, isRadioBetaAvailable, betaNoStore, unavailableInMoodBeta } from "@/lib/radio/beta-mode";
 import { getMoodBetaQuotaStatus } from "@/lib/mood-assistant/beta-quota";
 import { authorized } from "@/lib/radio/admin-auth";
+import { hostedBetaRadioStore } from "@/lib/radio/hosted-beta-store";
 import { requiredScheduledPlaylistsPresent } from "@/lib/radio/timeline";
 import { radioStore } from "@/lib/radio/store";
 import { generateManifest, validateManualSong } from "@/lib/radio/youtube-provider";
@@ -11,13 +12,19 @@ const safeFeedback = async () => (await feedbackStore.list()).map((stored) => { 
 export async function GET(request: Request) {
   if (!authorized(request)) return denied();
   if (isMoodBeta()) {
+    const available=isRadioBetaAvailable();
+    const store=isHostedRadioBeta()?hostedBetaRadioStore:radioStore;
+    let liveRadio="off",radioReady=false,radioStorageAvailable=false;
+    if(available) try {liveRadio=(await store.live()).active?"on":"off";radioReady=requiredScheduledPlaylistsPresent(await store.published());radioStorageAvailable=true;} catch {/* fail closed */}
     return Response.json({
       mode: "mood-beta",
       youtubeKeyConfigured: Boolean(process.env.YOUTUBE_API_KEY?.trim()),
       quota: await getMoodBetaQuotaStatus(),
-      liveRadio: isLocalRadioPreview() && (await radioStore.live()).active ? "on" : "off",
+      liveRadio,
       localRadioAvailable: isLocalRadioPreview(),
-      radioReady: isLocalRadioPreview() && requiredScheduledPlaylistsPresent(await radioStore.published()),
+      radioAvailable: available,
+      radioReady,
+      radioStorageAvailable,
       channels: "off",
       feedback: "off",
     }, { headers: betaNoStore });
@@ -27,12 +34,13 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   if (!authorized(request)) return denied();
   if (isMoodBeta()) {
-    if (!isLocalRadioPreview()) return unavailableInMoodBeta("Radio admin changes");
+    if (!isRadioBetaAvailable()) return unavailableInMoodBeta("Radio admin changes");
+    const store=isHostedRadioBeta()?hostedBetaRadioStore:radioStore;
     let action: unknown;
     try { action = (await request.json()).action; } catch { return Response.json({error:"Invalid JSON"},{status:400}); }
     try {
-      if (action === "start") return Response.json({live:await radioStore.start()},{headers:betaNoStore});
-      if (action === "end") return Response.json({live:await radioStore.end()},{headers:betaNoStore});
+      if (action === "start") return Response.json({live:await store.start()},{headers:betaNoStore});
+      if (action === "end") return Response.json({live:await store.end()},{headers:betaNoStore});
       return unavailableInMoodBeta("Mood channel changes");
     } catch (error) { return Response.json({error:error instanceof Error ? error.message : "Operation failed"},{status:422,headers:betaNoStore}); }
   }
