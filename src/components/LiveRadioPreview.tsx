@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { YouTubePlayer } from "@/components/YouTubePlayer";
 import { BetaTraffic, useBetaTraffic } from "@/components/presence/BetaTraffic";
 import { channels } from "@/data/channels";
+import { isPermanentEmbedError, radioPlaybackMessage } from "@/lib/radio/embed-errors";
 import type { LivePosition } from "@/lib/radio/standalone-types";
 
 export function LiveRadioPreview({trafficBeta, watchBeta}:{trafficBeta:boolean;watchBeta:boolean}) {
@@ -13,6 +14,10 @@ export function LiveRadioPreview({trafficBeta, watchBeta}:{trafficBeta:boolean;w
   const [confirmed,setConfirmed]=useState<string|null>(null);
   const [seek,setSeek]=useState(0);
   const [revision,setRevision]=useState(0);
+  const [blocked,setBlocked]=useState<string|null>(null);
+  const [playbackMessage,setPlaybackMessage]=useState("");
+  const [attempt,setAttempt]=useState(0);
+  const [retryPlayer,setRetryPlayer]=useState(false);
   const currentKey=useRef("");
   useBetaTraffic(trafficBeta,"radio",playing && confirmed!==null && confirmed===position?.song.youtubeVideoId);
   useEffect(()=>{
@@ -27,11 +32,11 @@ export function LiveRadioPreview({trafficBeta, watchBeta}:{trafficBeta:boolean;w
         if(data.active) {
           const key=data.sessionId+":"+data.song.youtubeVideoId;
           if(currentKey.current!==key) {
-            currentKey.current=key;setConfirmed(null);setSeek(data.offsetSeconds);setRevision(value=>value+1);
+            currentKey.current=key;setConfirmed(null);setBlocked(null);setPlaybackMessage("");setRetryPlayer(false);setSeek(data.offsetSeconds);setRevision(value=>value+1);
           }
           setPosition(data);setStatus("On air · local preview");
         }else{
-          currentKey.current="";setPosition(null);setPlaying(false);setConfirmed(null);setStatus("Off air · waiting for administrator");
+          currentKey.current="";setPosition(null);setPlaying(false);setConfirmed(null);setBlocked(null);setPlaybackMessage("");setStatus("Off air · waiting for administrator");
         }
       }catch{if(!cancelled){setStatus("Broadcast status unavailable");setPlaying(false);}}
       finally{if(!cancelled)timer=window.setTimeout(()=>void poll(),2000);}
@@ -44,6 +49,16 @@ export function LiveRadioPreview({trafficBeta, watchBeta}:{trafficBeta:boolean;w
   function join() {
     if(!position)return;
     setSeek(position.offsetSeconds);setRevision(value=>value+1);setJoined(true);setPlaying(true);
+    if(blocked===null){setPlaybackMessage("");if(retryPlayer){setAttempt(value=>value+1);setRetryPlayer(false);}}
+  }
+  function onPlayerError(code:number){
+    if(!position)return;
+    const key=position.sessionId+":"+position.song.youtubeVideoId;
+    if(currentKey.current!==key)return;
+    setConfirmed(null);setPlaybackMessage(radioPlaybackMessage(code));
+    console.warn("Live radio embedded playback failed",{code,videoId:position.song.youtubeVideoId});
+    if(isPermanentEmbedError(code))setBlocked(key);
+    else {setRetryPlayer(true);setPlaying(false);}
   }
   return <main className="mx-auto min-h-screen max-w-4xl px-4 py-6 text-white sm:px-8">
     <nav className="mb-6 flex flex-wrap gap-4 text-sm font-bold"><a href="/">Listen</a>{watchBeta&&<a href="/watch">Watch</a>}<span className="text-amber-200">Live Radio</span></nav>
@@ -57,14 +72,19 @@ export function LiveRadioPreview({trafficBeta, watchBeta}:{trafficBeta:boolean;w
         <p className="mt-3 text-sm text-white/60">{channels.find(c=>c.slug===position.channelSlug)?.name??position.channelSlug}</p>
         <h2 className="mt-1 text-2xl font-black">{position.song.title}</h2>
         <p className="mt-2 text-sm text-white/65">Schedule target: {Math.floor(position.offsetSeconds/60)}:{String(position.offsetSeconds%60).padStart(2,"0")} · YouTube</p>
-        <div className="mt-4"><YouTubePlayer
+        {blocked===currentKey.current && blocked!==null ? <div className="mt-4 rounded-lg border border-amber-200/30 bg-black/30 p-5">
+          <p className="font-bold text-amber-100">Waiting for the next scheduled track</p>
+          <p className="mt-2 text-sm text-white/75">{playbackMessage}</p>
+        </div> : <div className="mt-4"><YouTubePlayer
+          key={attempt}
           queueEntryId={position.song.assignmentId??position.song.id} videoId={position.song.youtubeVideoId}
           isPlaying={playing} hasUserInteracted={joined} volume={75} seekSeconds={seek} seekRevision={revision}
-          onReady={()=>{}} onPlaybackStarted={id=>setConfirmed(id)} onPlaybackInactive={()=>setConfirmed(null)}
-          onAutoplayBlocked={()=>setPlaying(false)} onResumeBlocked={()=>setPlaying(false)}
-          onVisibilityResume={()=>false} onEnded={()=>setConfirmed(null)} onError={()=>{setPlaying(false);setStatus("Current video unavailable; try joining again after the next scheduled track.");}} onPositionChange={()=>{}}
-        /></div>
-        <div className="mt-4 flex gap-3"><button className="rounded-lg bg-amber-200 px-4 py-3 font-bold text-black" onClick={()=>playing?setPlaying(false):join()}>{playing?"Pause":"Join live"}</button><button className="rounded-lg border border-white/25 px-4 py-3 font-bold" onClick={join}>Resync to live</button></div>
+          onReady={()=>{}} onPlaybackStarted={id=>{setConfirmed(id);setPlaybackMessage("");}} onPlaybackInactive={()=>setConfirmed(null)}
+          onAutoplayBlocked={()=>{setPlaying(false);setPlaybackMessage("Tap Join live to retry playback.");}} onResumeBlocked={()=>{setPlaying(false);setPlaybackMessage("Tap Join live to resume.");}}
+          onVisibilityResume={()=>false} onEnded={()=>setConfirmed(null)} onError={onPlayerError} onPositionChange={()=>{}}
+        /></div>}
+        {playbackMessage && blocked===null && <p role="status" className="mt-3 text-sm text-amber-100">{playbackMessage}</p>}
+        <div className="mt-4 flex gap-3"><button className="rounded-lg bg-amber-200 px-4 py-3 font-bold text-black" onClick={()=>playing?setPlaying(false):join()}>{playing?"Pause":blocked?"Join when available":"Join live"}</button><button disabled={blocked!==null} className="rounded-lg border border-white/25 px-4 py-3 font-bold disabled:opacity-50" onClick={join}>Resync to live</button></div>
       </>:<p className="mt-3 text-white/75">The administrator controls when the station starts and ends.</p>}
     </section>
     <p className="mt-6 text-sm text-white/60">Mood channels remain locked. <a className="underline" href="/admin">Local admin</a></p>
