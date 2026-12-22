@@ -348,6 +348,35 @@ describe("useRadioPlayer channel lifecycle", () => {
     expect(result.current.song?.id).toBe("d");
   });
 
+  it("replaces a playing beta mix immediately when Play update is selected", async () => {
+    const channels = [channel(ids[0], "first", [song("live", 1)])];
+    const { result } = renderHook(() => useRadioPlayer(new Date("2026-08-23T06:00:00+05:30"), channels, true));
+    act(() => result.current.activateAssistantQueue([song("a", 1), song("b", 2)], "first"));
+    act(() => result.current.handlePlaybackStarted(result.current.song!.youtubeVideoId));
+    const revision = result.current.seekRevision;
+    expect(result.current.playbackConfirmed).toBe(true);
+    act(() => result.current.activateAssistantQueue([song("d", 1), song("e", 2)], "second"));
+    expect(result.current.song?.id).toBe("d");
+    expect(result.current.assistantQueueIds).toEqual(["d", "e"]);
+    expect(result.current.seekRevision).toBeGreaterThan(revision);
+    expect(result.current.playbackConfirmed).toBe(false);
+    act(() => result.current.handlePlaybackStarted(result.current.song!.youtubeVideoId));
+    expect(result.current.playbackConfirmed).toBe(true);
+    act(() => result.current.nextTrack());
+    expect(result.current.song?.id).toBe("e");
+  });
+
+  it("does not strand the beta player in loading when the refreshed mix begins with the same confirmed track", () => {
+    const channels = [channel(ids[0], "first", [song("live", 1)])];
+    const { result } = renderHook(() => useRadioPlayer(new Date("2026-08-23T06:00:00+05:30"), channels, true));
+    act(() => result.current.activateAssistantQueue([song("a", 1), song("b", 2)], "first"));
+    act(() => result.current.handlePlaybackStarted(result.current.song!.youtubeVideoId));
+    act(() => result.current.activateAssistantQueue([song("a", 1), song("d", 2)], "second"));
+    expect(result.current.assistantQueueIds).toEqual(["a", "d"]);
+    expect(result.current.playbackConfirmed).toBe(true);
+    expect(result.current.isPlaying).toBe(true);
+  });
+
   it("returns from assistant mode to the authoritative scheduled queue", async () => {
     const channels = [channel(ids[0], "first", [song("live", 1)])];
     const { result } = renderHook(() => useRadioPlayer(new Date("2026-08-23T06:00:00+05:30"), channels));

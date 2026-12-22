@@ -119,7 +119,7 @@ export function MoodAssistant({ beta = false, active, currentQueueIds, playedSon
     if (!result?.playlist.length) return;
     onActivate(result.playlist.map((item) => item.song), result.generationId);
     trackEvent(active ? "mood_playlist_refined" : "mood_playlist_started", active
-      ? { session_id: getOrCreateSessionId(), generation_id: result.generationId, previous_size: currentQueueIds.length, new_size: result.playlist.length, retained_current: true }
+      ? { session_id: getOrCreateSessionId(), generation_id: result.generationId, previous_size: currentQueueIds.length, new_size: result.playlist.length, retained_current: !beta }
       : { session_id: getOrCreateSessionId(), generation_id: result.generationId, playlist_size: result.playlist.length });
   };
 

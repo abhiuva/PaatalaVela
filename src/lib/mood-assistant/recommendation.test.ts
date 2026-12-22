@@ -52,7 +52,39 @@ describe("Mood Assistant recommendation ranking", () => {
   it("stops close to a duration target", () => {
     const songs = Array.from({ length: 20 }, (_, index) => candidate(String(index + 1), { durationSeconds: 210 }));
     const ranked = rankMoodPlaylist(songs, intent({ durationMinutes: 30 }));
-    expect(Math.abs(ranked.durationSeconds - 30 * 60)).toBeLessThanOrEqual(moodDurationToleranceSeconds);
+    expect(ranked.durationSeconds).toBeGreaterThanOrEqual(30 * 60);
+    expect(ranked.durationSeconds - 30 * 60).toBeLessThanOrEqual(moodDurationToleranceSeconds);
+  });
+
+  it("prefers the closest total at or above 45 minutes, not a closer shortfall", () => {
+    const songs = Array.from({ length: 9 }, (_, i) => candidate(String(i + 1), { durationSeconds: 360 }));
+    const ranked = rankMoodPlaylist(songs, intent({ durationMinutes: 45 }));
+    expect(ranked.durationSeconds).toBe(48 * 60);
+    expect(ranked.playlist).toHaveLength(8);
+  });
+
+  it("chooses 48 minutes over a closer 44-minute alternative", () => {
+    const songs = [candidate("1", { durationSeconds: 44 * 60 }), candidate("2", { durationSeconds: 48 * 60 })];
+    expect(rankMoodPlaylist(songs, intent({ durationMinutes: 45 })).durationSeconds).toBe(48 * 60);
+  });
+
+  it("finds the smallest overshoot instead of greedily taking the next ranked song", () => {
+    const songs = [candidate("1", { durationSeconds: 2400 }), candidate("2", { durationSeconds: 700 }), candidate("3", { durationSeconds: 480 })];
+    const ranked = rankMoodPlaylist(songs, intent({ durationMinutes: 45 }));
+    expect(ranked.durationSeconds).toBe(48 * 60);
+    expect(ranked.playlist.map((item) => item.song.id)).toEqual(["1", "3"]);
+  });
+
+  it("meets the exact duration when a combination exists, despite stale song count", () => {
+    const songs = [candidate("1", { durationSeconds: 1500 }), candidate("2", { durationSeconds: 1200 }), candidate("3", { durationSeconds: 1440 })];
+    const ranked = rankMoodPlaylist(songs, intent({ durationMinutes: 45, songCount: 1 }));
+    expect(ranked.durationSeconds).toBe(45 * 60);
+    expect(ranked.playlist).toHaveLength(2);
+  });
+
+  it("returns the largest available partial mix if the target cannot be met", () => {
+    const songs = Array.from({ length: 6 }, (_, i) => candidate(String(i + 1), { durationSeconds: 180 }));
+    expect(rankMoodPlaylist(songs, intent({ durationMinutes: 45 })).durationSeconds).toBe(18 * 60);
   });
 
   it("excludes unavailable, invalid and durationless videos", () => {

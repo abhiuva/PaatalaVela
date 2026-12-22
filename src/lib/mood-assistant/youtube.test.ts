@@ -61,6 +61,7 @@ describe("direct YouTube Mood Assistant discovery", () => {
     expect(searchUrl.searchParams.get("regionCode")).toBe("IN");
     expect(searchUrl.searchParams.get("relevanceLanguage")).toBe("te");
     expect(searchUrl.searchParams.get("videoEmbeddable")).toBe("true");
+    expect(searchUrl.searchParams.get("maxResults")).toBe("50");
     const detailsUrl = new URL(String(fetcher.mock.calls[1][0]));
     expect(detailsUrl.pathname).toBe("/youtube/v3/videos");
     expect(detailsUrl.searchParams.get("id")).toBe(VIDEO_ID);

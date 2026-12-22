@@ -27,7 +27,7 @@ function excluded(candidate: MoodCandidate, exclusions: readonly string[]) {
 export function isEligibleMoodCandidate(candidate: MoodCandidate, intent: MoodIntent, excludedSongIds: ReadonlySet<string>) {
   if (excludedSongIds.has(candidate.id) || candidate.active === false || candidate.embedStatus !== "available") return false;
   if (!/^[A-Za-z0-9_-]{11}$/.test(candidate.youtubeVideoId)) return false;
-  if (intent.durationMinutes && (!candidate.durationSeconds || candidate.durationSeconds <= 0)) return false;
+  if (intent.durationMinutes && (!Number.isSafeInteger(candidate.durationSeconds) || !candidate.durationSeconds || candidate.durationSeconds <= 0)) return false;
   if (intent.languages.length > 0 && !intent.languages.includes(candidate.languageCode as MoodIntent["languages"][number])) return false;
   if (intent.eras.length > 0 && !intent.eras.includes(candidate.eraCode as MoodIntent["eras"][number])) return false;
   if (!includesName(candidate.singers, intent.singers)) return false;
@@ -83,6 +83,42 @@ function explanation(candidate: MoodCandidate, intent: MoodIntent) {
   return matched.length > 0 ? `Matched ${matched.join(" + ")}.` : "Strong catalogue match with balanced variety.";
 }
 
+type DurationPath = { candidate: MoodCandidate | null; previous: DurationPath | null; count: number };
+
+/** Find the closest reachable total at or above the target. Only retain partial
+ * totals below the target, so memory is bounded by the maximum requested minutes.
+ * At equal partial totals, fewer tracks leaves more room under the playlist cap.
+ * Candidates are visited in relevance order; ties retain the earlier solution. */
+function selectDurationCandidates(candidates: readonly MoodCandidate[], intent: MoodIntent, target: number, maxCount: number) {
+  const ranked = [...candidates].sort((left, right) => baseScore(right, intent) - baseScore(left, intent) || left.id.localeCompare(right.id));
+  const partial: (DurationPath | undefined)[] = new Array(target);
+  partial[0] = { candidate: null, previous: null, count: 0 };
+  let bestAbove: { total: number; path: DurationPath } | undefined;
+  let bestBelow = 0;
+  for (const candidate of ranked) {
+    const duration = candidate.durationSeconds!;
+    // Descending traversal means each candidate can be included only once.
+    for (let subtotal = target - 1; subtotal >= 0; subtotal--) {
+      const previous = partial[subtotal];
+      if (!previous || previous.count >= maxCount) continue;
+      const total = subtotal + duration;
+      const count = previous.count + 1;
+      if (total >= target) {
+        if (!bestAbove || total < bestAbove.total) bestAbove = { total, path: { candidate, previous, count } };
+      } else if (!partial[total] || count < partial[total]!.count) {
+        partial[total] = { candidate, previous, count };
+        bestBelow = Math.max(bestBelow, total);
+      }
+    }
+    if (bestAbove?.total === target) break;
+  }
+  const selected: MoodCandidate[] = [];
+  for (let path: DurationPath | null | undefined = bestAbove?.path ?? partial[bestBelow]; path?.candidate; path = path.previous) {
+    selected.push(path.candidate);
+  }
+  return selected;
+}
+
 export function rankMoodPlaylist(
   candidates: readonly MoodCandidate[],
   intent: MoodIntent,
@@ -96,9 +132,11 @@ export function rankMoodPlaylist(
     .filter((candidate) => !excludedVideoIds.has(candidate.youtubeVideoId))
     .filter((candidate, index, all) => all.findIndex((item) => item.id === candidate.id || item.youtubeVideoId === candidate.youtubeVideoId) === index);
   const selected: MoodCandidate[] = [];
-  const remaining = [...eligible];
-  const targetCount = intent.songCount ?? (intent.durationMinutes ? 50 : DEFAULT_SONG_COUNT);
   const targetDurationSeconds = intent.durationMinutes ? intent.durationMinutes * 60 : null;
+  const targetCount = targetDurationSeconds ? 50 : intent.songCount ?? DEFAULT_SONG_COUNT;
+  const remaining = targetDurationSeconds
+    ? selectDurationCandidates(eligible, intent, targetDurationSeconds, targetCount)
+    : [...eligible];
   let durationSeconds = 0;
 
   while (remaining.length > 0 && selected.length < targetCount) {
@@ -107,20 +145,8 @@ export function rankMoodPlaylist(
       return scoreDifference || left.id.localeCompare(right.id);
     });
     const next = remaining.shift()!;
-    const nextDuration = next.durationSeconds ?? 0;
-    if (targetDurationSeconds && selected.length > 0 && durationSeconds >= targetDurationSeconds) break;
-    if (targetDurationSeconds && durationSeconds + nextDuration > targetDurationSeconds + DURATION_TOLERANCE_SECONDS) {
-      const fittingIndex = remaining.findIndex((candidate) => durationSeconds + (candidate.durationSeconds ?? 0) <= targetDurationSeconds + DURATION_TOLERANCE_SECONDS);
-      if (fittingIndex >= 0) {
-        const fitting = remaining.splice(fittingIndex, 1)[0];
-        selected.push(fitting);
-        durationSeconds += fitting.durationSeconds ?? 0;
-        continue;
-      }
-      break;
-    }
     selected.push(next);
-    durationSeconds += nextDuration;
+    durationSeconds += next.durationSeconds ?? 0;
   }
 
   const playlist: MoodPlaylistItem[] = selected.map((candidate) => ({ song: candidate, reason: explanation(candidate, intent) }));

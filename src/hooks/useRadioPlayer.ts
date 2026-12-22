@@ -417,12 +417,18 @@ export function useRadioPlayer(now: Date, availableChannels: Channel[] = localCh
     const uniqueSongs = nextSongs
       .filter((candidate) => candidate.active !== false && candidate.embedStatus === "available" && /^[A-Za-z0-9_-]{11}$/.test(candidate.youtubeVideoId))
       .filter((candidate, index, all) => all.findIndex((item) => item.id === candidate.id) === index);
-    const preservedCurrent = playbackMode === "assistant" ? song : null;
+    // In the personal-playlist beta, Play update means replace and play now.
+    // Keep the existing non-beta radio refinement contract unchanged.
+    const preservedCurrent = !moodBeta && playbackMode === "assistant" ? song : null;
     const played = assistantPlayedIdsRef.current;
-    const queue = [
+    const queue = moodBeta ? uniqueSongs : [
       ...(preservedCurrent ? [preservedCurrent] : []),
       ...uniqueSongs.filter((candidate) => candidate.id !== preservedCurrent?.id && !played.has(candidate.id)),
     ];
+    const nextEntry = preservedCurrent ?? buildChannelQueue(assistantChannel(queue), "manual").items[0] ?? null;
+    const sameConfirmedEntry = playbackMode === "assistant" && isPlaying &&
+      playbackState.status === "playing" && song != null && nextEntry != null &&
+      song.assignmentId === nextEntry.assignmentId && song.youtubeVideoId === nextEntry.youtubeVideoId;
 
     window.localStorage.removeItem(STORAGE_KEY);
     setHasUserInteracted(true);
@@ -433,9 +439,10 @@ export function useRadioPlayer(now: Date, availableChannels: Channel[] = localCh
     setAssistantSongs(queue);
     setAssistantGenerationId(generationId);
     if (!preservedCurrent) {
-      assistantPlayedIdsRef.current = new Set(queue[0] ? [queue[0].id] : []);
-      setAssistantPlayedIds(queue[0] ? [queue[0].id] : []);
-      setCurrentQueueEntryId(queue[0]?.assignmentId ?? null);
+      assistantPlayedIdsRef.current = new Set(nextEntry ? [nextEntry.id] : []);
+      setAssistantPlayedIds(nextEntry ? [nextEntry.id] : []);
+      setCurrentQueueEntryId(nextEntry?.assignmentId ?? null);
+      currentPositionRef.current = 0;
       setSeekSeconds(0);
       setSeekRevision((current) => current + 1);
     }
@@ -447,9 +454,11 @@ export function useRadioPlayer(now: Date, availableChannels: Channel[] = localCh
     setPlaybackNotice(null);
     setIsPlaying(queue.length > 0);
     dispatch(queue.length > 0
-      ? { type: "CHANNEL_CHANGED", songId: preservedCurrent?.id ?? queue[0]?.id ?? null }
+      ? { type: "CHANNEL_CHANGED", songId: nextEntry?.id ?? null }
       : { type: "QUEUE_EMPTY" });
-  }, [playbackMode, scheduledChannel.slug, song]);
+    // An already playing, identical iframe entry may not emit another PLAYING event.
+    if (sameConfirmedEntry) dispatch({ type: "PLAY" });
+  }, [isPlaying, moodBeta, playbackMode, playbackState.status, scheduledChannel.slug, song]);
 
   const togglePlayback = useCallback(() => {
     setHasUserInteracted(true);

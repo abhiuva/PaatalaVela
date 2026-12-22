@@ -26,6 +26,28 @@ describe("Mood Assistant service", () => {
     expect(result.providerMode).toBe("fallback");
   });
 
+  it("reports a duration shortfall honestly and ignores a stale count", async () => {
+    const result = await generateMoodPlaylist(
+      { message: "Telugu songs", selections: { durationMinutes: 45 }, conversationContext: [{ role: "listener", content: "Play 2 Telugu songs" }], currentQueueIds: [], currentQueueVideoIds: [] },
+      { provider: null, candidates: async () => [fallbackCandidate] },
+    );
+    expect(result.intent.songCount).toBeNull();
+    expect(result.playlistDurationSeconds).toBe(180);
+    expect(result.assistantResponse).toContain("45 minutes");
+    expect(result.assistantResponse).toContain("3 minutes");
+    expect(result.assistantResponse).toContain("short");
+  });
+
+  it("honours the explicit song mode over a previous duration from the provider", async () => {
+    const provider: MoodInterpreter = { interpret: vi.fn().mockResolvedValue({ durationMinutes: 45, songCount: 2, confidence: 0.9, clarificationRequired: false, clarificationQuestion: null }) };
+    const result = await generateMoodPlaylist(
+      { message: "Telugu songs", selections: { songCount: 1 }, conversationContext: [], currentQueueIds: [], currentQueueVideoIds: [] },
+      { provider, candidates: async () => [fallbackCandidate] },
+    );
+    expect(result.intent.durationMinutes).toBeNull();
+    expect(result.intent.songCount).toBe(1);
+  });
+
   it("returns bounded timing instrumentation without the raw request", async () => {
     let time = 0;
     const result = await generateMoodPlaylist(

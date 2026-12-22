@@ -16,7 +16,7 @@ type GenerationDependencies = {
   generationId?: () => string;
 };
 
-function assistantSummary(intent: ReturnType<typeof moodIntentSchema.parse>, count: number, source: MoodCandidateDiscovery["source"]) {
+function assistantSummary(intent: ReturnType<typeof moodIntentSchema.parse>, count: number, durationSeconds: number, source: MoodCandidateDiscovery["source"]) {
   const details = [
     intent.languages.length > 0 ? intent.languages.map((code) => code === "te" ? "Telugu" : code === "hi" ? "Hindi" : code === "en" ? "English" : code.toUpperCase()).join("/") : null,
     intent.moods[0]?.replaceAll("-", " ") ?? null,
@@ -24,6 +24,12 @@ function assistantSummary(intent: ReturnType<typeof moodIntentSchema.parse>, cou
   ].filter(Boolean);
   if (count === 0 && source.reason === "daily-cap") return "New Mood Assistant searches reached today’s beta limit. Try another mood that may already be cached, or come back after midnight Pacific time.";
   if (count === 0 && (source.reason === "protection-unavailable" || source.reason === "youtube-unavailable")) return "New YouTube mixes are temporarily unavailable. Try again in a few minutes.";
+  if (intent.durationMinutes && durationSeconds < intent.durationMinutes * 60 && count > 0) {
+    const minutes = Math.floor(durationSeconds / 60);
+    const seconds = durationSeconds % 60;
+    const actual = seconds ? `${minutes} min ${seconds} sec` : `${minutes} minutes`;
+    return `I found ${count} verified matches, totaling ${actual}. That is short of your requested ${intent.durationMinutes} minutes. Try regenerating or a broader mood.`;
+  }
   return count > 0
     ? `I found ${count} verified ${details.join(" + ")} ${source.used === "youtube" ? "YouTube" : source.used === "hybrid" ? "catalogue and YouTube" : "catalogue"} matches.`
     : "I could not find enough verified matches. Try a broader mood, language or era.";
@@ -45,6 +51,13 @@ export async function generateMoodPlaylist(request: MoodAssistantRequest, depend
   const now = dependencies.now ?? performance.now.bind(performance);
   const startedAt = now();
   const interpreted = await interpretWithFallback(request, dependencies);
+  // The selected UI mode is authoritative, regardless of older conversation
+  // constraints or a contradictory interpreter response.
+  if (request.selections?.durationMinutes !== undefined) {
+    interpreted.intent = { ...interpreted.intent, durationMinutes: request.selections.durationMinutes, songCount: null };
+  } else if (request.selections?.songCount !== undefined) {
+    interpreted.intent = { ...interpreted.intent, songCount: request.selections.songCount, durationMinutes: null };
+  }
   const interpretationFinishedAt = now();
   const generationId = dependencies.generationId?.() ?? crypto.randomUUID();
 
@@ -82,7 +95,7 @@ export async function generateMoodPlaylist(request: MoodAssistantRequest, depend
     ok: true,
     generationId,
     intent: publicIntent,
-    assistantResponse: assistantSummary(interpreted.intent, ranked.playlist.length, discovery.source),
+    assistantResponse: assistantSummary(interpreted.intent, ranked.playlist.length, ranked.durationSeconds, discovery.source),
     playlist: ranked.playlist,
     playlistDurationSeconds: ranked.durationSeconds,
     clarificationRequired: false,

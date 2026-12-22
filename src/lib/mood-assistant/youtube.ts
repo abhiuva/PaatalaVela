@@ -6,7 +6,7 @@ import { iso8601DurationToSeconds, suggestSongMetadata, type YouTubeVideoApiItem
 import type { MoodCandidate, MoodIntent } from "@/lib/mood-assistant/types";
 
 const YOUTUBE_API_ROOT = "https://www.googleapis.com/youtube/v3";
-const MAX_SEARCH_RESULTS = 25;
+const MAX_SEARCH_RESULTS = 50;
 const REQUEST_TIMEOUT_MS = 2_500;
 
 type SearchResponse = {
