@@ -15,18 +15,21 @@ import { useRadioPlayer } from "@/hooks/useRadioPlayer";
 import { formatScheduleRange } from "@/lib/schedule";
 import { getOrCreateSessionId, trackEvent } from "@/lib/analytics/client";
 import { useSponsors } from "@/hooks/useSponsors";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { BetaTraffic, useBetaTraffic } from "@/components/presence/BetaTraffic";
 import { FeedbackButton } from "@/components/feedback/FeedbackButton";
 import { LiveListenerCount } from "@/components/presence/LiveListenerCount";
 import { useListenerPresence } from "@/hooks/useListenerPresence";
 import { BRAND } from "@/config/brand";
 import { MoodAssistant } from "@/components/MoodAssistant";
 
-export function RadioPlayer({ moodBeta = false, watchBeta = false }: { moodBeta?: boolean; watchBeta?: boolean }) {
+export function RadioPlayer({ moodBeta = false, watchBeta = false, trafficBeta = false, localRadio = false }: { moodBeta?: boolean; watchBeta?: boolean; trafficBeta?: boolean; localRadio?: boolean }) {
   const { now, formattedTime, formattedDate } = useIndiaTime();
   const catalogue = useCatalogue(!moodBeta);
   const sponsors = useSponsors(!moodBeta);
   const radio = useRadioPlayer(now, catalogue.channels, moodBeta);
+  const [confirmedVideo, setConfirmedVideo] = useState<string | null>(null);
+  useBetaTraffic(trafficBeta, "listen", radio.isPlaying && confirmedVideo !== null && confirmedVideo === radio.song?.youtubeVideoId);
   // Generated queues are already checked for playable YouTube IDs. The radio catalogue is independent.
   const canPlayCurrentSong = (!moodBeta || radio.playbackMode === "assistant") && Boolean(radio.song) && (radio.playbackMode !== "live" || radio.listenerOffset || radio.broadcastActive);
   const personalControlsEnabled = canPlayCurrentSong && (radio.playbackMode !== "live" || radio.listenerOffset);
@@ -67,9 +70,11 @@ export function RadioPlayer({ moodBeta = false, watchBeta = false }: { moodBeta?
             <p className="text-xs font-bold uppercase tracking-[0.24em] text-white/68">{moodBeta ? "Mood Assistant beta" : "Music by mood and time"}</p>
             <h1 className="mt-2 break-words text-5xl font-black leading-none sm:text-7xl">{BRAND.name}</h1>
             <p className="mt-3 max-w-2xl text-base leading-7 text-white/78">{moodBeta ? "Describe what you’re in the mood for and start a personal YouTube playlist." : radio.channel.strapline}</p>
-            {moodBeta && watchBeta && <nav aria-label="Mood Assistant modes" className="mt-5 flex gap-2">
+            {trafficBeta && <div className="mt-3"><BetaTraffic enabled={trafficBeta}/></div>}
+            {moodBeta && (watchBeta || localRadio) && <nav aria-label="Mood Assistant modes" className="mt-5 flex flex-wrap gap-2">
               <span aria-current="page" className="rounded-lg bg-amber-200 px-4 py-3 font-black text-neutral-950">Listen</span>
-              <a href="/watch" className="rounded-lg border border-white/20 bg-white/10 px-4 py-3 font-bold hover:bg-white/20">Watch · Meal breaks</a>
+              {watchBeta && <a href="/watch" className="rounded-lg border border-white/20 bg-white/10 px-4 py-3 font-bold hover:bg-white/20">Watch · Meal breaks</a>}
+              {localRadio && <a href="/live-radio" className="rounded-lg border border-white/20 bg-white/10 px-4 py-3 font-bold hover:bg-white/20">Live Radio</a>}
             </nav>}
             {moodBeta ? null : catalogue.isLoading ? (
               <p className="mt-3 inline-flex rounded-full border border-white/18 bg-black/22 px-3 py-1 text-xs font-semibold text-white/72">
@@ -259,7 +264,8 @@ export function RadioPlayer({ moodBeta = false, watchBeta = false }: { moodBeta?
                 seekSeconds={radio.seekSeconds}
                 seekRevision={radio.seekRevision}
                 onReady={radio.handlePlayerReady}
-                onPlaybackStarted={radio.handlePlaybackStarted}
+                onPlaybackStarted={id => { setConfirmedVideo(id); radio.handlePlaybackStarted(id); }}
+                onPlaybackInactive={() => setConfirmedVideo(null)}
                 onAutoplayBlocked={radio.handleAutoplayBlocked}
                 onResumeBlocked={radio.handleResumeBlocked}
                 onVisibilityResume={radio.handleVisibilityResume}

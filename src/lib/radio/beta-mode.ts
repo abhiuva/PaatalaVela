@@ -13,3 +13,10 @@ export function unavailableInMoodBeta(feature: string) {
     headers: betaNoStore,
   });
 }
+
+// The existing manifest store writes files. Never enable it on Netlify.
+export function isLocalRadioPreview() {
+  return isMoodBeta() && process.env.CASSETTE_LOCAL_RADIO_PREVIEW === "1" &&
+    process.env.MOOD_BETA_SCOPE === "preview" && process.env.NETLIFY !== "true" &&
+    Boolean(process.env.RADIO_DATA_DIR);
+}

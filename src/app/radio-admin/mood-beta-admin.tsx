@@ -6,6 +6,9 @@ import { useState, type FormEvent } from "react";
 type BetaStatus = {
   mode: "mood-beta";
   youtubeKeyConfigured: boolean;
+  localRadioAvailable?: boolean;
+  radioReady?: boolean;
+  liveRadio?: "on" | "off";
   quota: {
     available: boolean;
     used: number | null;
@@ -49,6 +52,16 @@ export function MoodBetaAdmin() {
     }
   }
 
+  async function radioAction(action: "start" | "end") {
+    setBusy(true);setNotice("");
+    try {
+      const res=await fetch("/api/radio/admin",{method:"POST",headers:{Authorization:`Bearer ${secret.trim()}`,"Content-Type":"application/json"},body:JSON.stringify({action})});
+      if(!res.ok) throw new Error((await res.json()).error ?? "Radio action blocked.");
+      await check();
+    } catch(error) {setNotice(error instanceof Error ? error.message : "Radio action failed.");}
+    finally {setBusy(false);}
+  }
+
   return <main className="min-h-screen bg-neutral-950 px-4 py-8 text-white">
     <section className="mx-auto max-w-5xl space-y-6">
       <header>
@@ -76,9 +89,17 @@ export function MoodBetaAdmin() {
             </p>
           </section>
         </div>
+        {status.localRadioAvailable && <section className="rounded border border-white/15 p-4">
+          <h2 className="font-black text-xl">Local Live Radio: {status.liveRadio === "on" ? "on air" : "off air"}</h2>
+          <p className="mt-2 text-sm text-white/75">Preview only. No public broadcast or mood-channel changes.</p>
+          <div className="mt-3 flex gap-3">
+            <button type="button" disabled={busy || !status.radioReady || status.liveRadio==="on"} onClick={()=>void radioAction("start")} className="rounded bg-emerald-200 px-4 py-2 font-bold text-black disabled:opacity-50">Start local radio</button>
+            <button type="button" disabled={busy || status.liveRadio!=="on"} onClick={()=>void radioAction("end")} className="rounded border border-white/20 px-4 py-2 font-bold disabled:opacity-50">End local radio</button>
+          </div>
+        </section>}
         <section aria-labelledby="beta-release" className="rounded border border-white/15 p-4">
           <h2 id="beta-release" className="text-xl font-black">Release scope</h2>
-          <dl className="mt-3 grid gap-4 sm:grid-cols-3">{deferredFeatures.map(({ title, detail }) => <div key={title}><dt className="font-bold">{title}</dt><dd className="mt-1 text-sm text-white/70">{detail}</dd></div>)}</dl>
+          <dl className="mt-3 grid gap-4 sm:grid-cols-3">{deferredFeatures.filter(({ title }) => !status.localRadioAvailable || !title.startsWith("Live radio")).map(({ title, detail }) => <div key={title}><dt className="font-bold">{title}</dt><dd className="mt-1 text-sm text-white/70">{detail}</dd></div>)}</dl>
         </section>
         <section aria-labelledby="beta-kpis" className="rounded border border-white/15 p-4">
           <h2 id="beta-kpis" className="text-xl font-black">KPI reference</h2>

@@ -13,6 +13,7 @@ type YouTubePlayerProps = {
   seekRevision: number;
   onReady: () => void;
   onPlaybackStarted: (videoId: string) => void;
+  onPlaybackInactive?: () => void;
   onAutoplayBlocked: () => void;
   onResumeBlocked: () => void;
   onVisibilityResume: (snapshot: PlayerVisibilitySnapshot) => boolean;
@@ -98,13 +99,17 @@ export function YouTubePlayer(props: YouTubePlayerProps) {
               const currentVideoId = latestRef.current.videoId;
               if (currentVideoId) latestRef.current.onPlaybackStarted(currentVideoId);
             } else if (event.data === playerState?.ENDED) {
+              latestRef.current.onPlaybackInactive?.();
               clearConfirmationTimer();
               const endedVideoId = event.target.getVideoData?.().video_id;
               if (endedVideoId && endedVideoId !== latestRef.current.videoId) return;
               latestRef.current.onEnded();
+            } else {
+              latestRef.current.onPlaybackInactive?.();
             }
           },
           onError: (event) => {
+            latestRef.current.onPlaybackInactive?.();
             clearConfirmationTimer();
             latestRef.current.onError(event.data);
           },

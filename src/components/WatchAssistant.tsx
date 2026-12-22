@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { BetaTraffic, useBetaTraffic } from "@/components/presence/BetaTraffic";
 import { YouTubePlayer } from "@/components/YouTubePlayer";
 import { watchLanguageNames, type WatchRequest, type WatchResponse, type WatchVideo } from "@/lib/watch/types";
 
@@ -19,7 +20,7 @@ function availability(result: WatchResponse) {
   return `Your ${duration(result.targetSeconds)} break has a ${duration(result.durationSeconds)} session ready.`;
 }
 
-export function WatchAssistant() {
+export function WatchAssistant({trafficBeta=false, localRadio=false}: {trafficBeta?:boolean;localRadio?:boolean}) {
   const [ready, setReady] = useState(false);
   const [meal, setMeal] = useState<WatchRequest["meal"]>("dinner");
   const [language, setLanguage] = useState<WatchRequest["language"]>("te");
@@ -36,6 +37,8 @@ export function WatchAssistant() {
   const [notice, setNotice] = useState("");
   const [finished, setFinished] = useState(false);
   const current = queue[index];
+  const [confirmedVideo, setConfirmedVideo] = useState<string | null>(null);
+  useBetaTraffic(trafficBeta,"watch",playing && confirmedVideo!==null && current?.id===confirmedVideo);
 
   useEffect(() => {
     setReady(true);
@@ -98,10 +101,12 @@ export function WatchAssistant() {
 
   return <main className="mx-auto min-h-screen max-w-5xl px-4 py-6 text-white sm:px-8">
     <header className="mb-6">
-      <nav aria-label="Mood Assistant modes" className="mb-5 flex gap-2">
+      <nav aria-label="Mood Assistant modes" className="mb-5 flex flex-wrap gap-2">
         <a className={button} href="/">Listen</a>
         <span aria-current="page" className="rounded-lg bg-amber-200 px-4 py-3 font-black text-neutral-950">Watch</span>
+        {localRadio && <a href="/live-radio" className={button}>Live Radio</a>}
       </nav>
+      {trafficBeta && <div className="mb-4"><BetaTraffic enabled={trafficBeta}/></div>}
       <p className="text-xs font-bold uppercase tracking-[0.24em] text-amber-200">CassettePlay · Watch beta</p>
       <h1 className="mt-2 text-4xl font-black sm:text-6xl">Enjoy your break.</h1>
       <p className="mt-3 max-w-2xl text-white/75">Tell us how much time you have. We'll find a time-boxed collection of comedy videos in your chosen language from YouTube, so you can eat without scrolling.</p>
@@ -143,7 +148,8 @@ export function WatchAssistant() {
         queueEntryId={session + ":" + index + ":" + current.id}
         videoId={current.id} isPlaying={playing} hasUserInteracted volume={80}
         seekSeconds={0} seekRevision={index} onReady={() => {}}
-        onPlaybackStarted={id => { if (id === current.id) setNotice(""); }}
+        onPlaybackStarted={id => { if (id === current.id) {setConfirmedVideo(id);setNotice("");} }}
+        onPlaybackInactive={() => setConfirmedVideo(null)}
         onAutoplayBlocked={() => { setPlaying(false); setNotice("Tap Play to continue."); }}
         onResumeBlocked={() => { setPlaying(false); setNotice("Tap Play to resume."); }}
         onVisibilityResume={() => false}

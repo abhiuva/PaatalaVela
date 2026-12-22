@@ -5,6 +5,7 @@ const mock = vi.hoisted(() => ({
   published: vi.fn(),
   live: vi.fn(),
   start: vi.fn(),
+  end: vi.fn(),
   feedbackList: vi.fn(),
   append: vi.fn(),
   quota: vi.fn(),
@@ -70,6 +71,29 @@ describe("Mood Assistant beta disables non-durable release features", () => {
     expect(mock.published).not.toHaveBeenCalled();
     expect((await feedbackPOST(request("feedback"))).status).toBe(503);
     expect(mock.append).not.toHaveBeenCalled();
+  });
+
+  it("allows only local preview Start/End when explicitly flagged, but keeps channels locked", async () => {
+    vi.stubEnv("CASSETTE_LOCAL_RADIO_PREVIEW","1");
+    vi.stubEnv("MOOD_BETA_SCOPE","preview");
+    vi.stubEnv("RADIO_DATA_DIR","/private/tmp/local-test");
+    vi.stubEnv("NETLIFY","");
+    mock.start.mockResolvedValue({active:true});
+    mock.end.mockResolvedValue({active:false});
+    expect((await adminPOST(request("start"))).status).toBe(401);
+    expect((await adminPOST(request("start","local-test-secret"))).status).toBe(200);
+    expect((await adminPOST(request("end","local-test-secret"))).status).toBe(200);
+    expect((await adminPOST(request("publish","local-test-secret"))).status).toBe(503);
+    expect((await adminPOST(request("addChannel","local-test-secret"))).status).toBe(503);
+    expect((await catalogueGET()).status).toBe(503);
+  });
+  it("never reopens file-backed radio in Netlify even with flag set", async () => {
+    vi.stubEnv("CASSETTE_LOCAL_RADIO_PREVIEW","1");
+    vi.stubEnv("MOOD_BETA_SCOPE","preview");
+    vi.stubEnv("RADIO_DATA_DIR","/tmp/data");
+    vi.stubEnv("NETLIFY","true");
+    expect((await adminPOST(request("start","local-test-secret"))).status).toBe(503);
+    expect(mock.start).not.toHaveBeenCalled();
   });
 
   it("preserves normal mode's authenticated admin read and start", async () => {

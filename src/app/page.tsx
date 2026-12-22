@@ -1,7 +1,8 @@
 import { RadioPlayer } from "@/components/RadioPlayer";
 import { isWatchBeta } from "@/lib/watch/flag";
 import { BRAND } from "@/config/brand";
-import { isMoodBeta } from "@/lib/radio/beta-mode";
+import { isTrafficBeta } from "@/lib/presence/beta-store";
+import { isMoodBeta, isLocalRadioPreview } from "@/lib/radio/beta-mode";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,7 @@ export default function Home() {
           }),
         }}
       />
-      <RadioPlayer moodBeta={isMoodBeta()} watchBeta={isWatchBeta()} />
+      <RadioPlayer moodBeta={isMoodBeta()} watchBeta={isWatchBeta()} trafficBeta={isTrafficBeta()} localRadio={isLocalRadioPreview()} />
     </>
   );
 }

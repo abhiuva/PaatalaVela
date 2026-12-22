@@ -1,6 +1,7 @@
-import { isMoodBeta, betaNoStore, unavailableInMoodBeta } from "@/lib/radio/beta-mode";
+import { isMoodBeta, isLocalRadioPreview, betaNoStore, unavailableInMoodBeta } from "@/lib/radio/beta-mode";
 import { getMoodBetaQuotaStatus } from "@/lib/mood-assistant/beta-quota";
 import { authorized } from "@/lib/radio/admin-auth";
+import { requiredScheduledPlaylistsPresent } from "@/lib/radio/timeline";
 import { radioStore } from "@/lib/radio/store";
 import { generateManifest, validateManualSong } from "@/lib/radio/youtube-provider";
 import { feedbackStore } from "@/lib/feedback/standalone-store";
@@ -14,7 +15,9 @@ export async function GET(request: Request) {
       mode: "mood-beta",
       youtubeKeyConfigured: Boolean(process.env.YOUTUBE_API_KEY?.trim()),
       quota: await getMoodBetaQuotaStatus(),
-      liveRadio: "off",
+      liveRadio: isLocalRadioPreview() && (await radioStore.live()).active ? "on" : "off",
+      localRadioAvailable: isLocalRadioPreview(),
+      radioReady: isLocalRadioPreview() && requiredScheduledPlaylistsPresent(await radioStore.published()),
       channels: "off",
       feedback: "off",
     }, { headers: betaNoStore });
@@ -23,7 +26,16 @@ export async function GET(request: Request) {
 }
 export async function POST(request: Request) {
   if (!authorized(request)) return denied();
-  if (isMoodBeta()) return unavailableInMoodBeta("Radio admin changes");
+  if (isMoodBeta()) {
+    if (!isLocalRadioPreview()) return unavailableInMoodBeta("Radio admin changes");
+    let action: unknown;
+    try { action = (await request.json()).action; } catch { return Response.json({error:"Invalid JSON"},{status:400}); }
+    try {
+      if (action === "start") return Response.json({live:await radioStore.start()},{headers:betaNoStore});
+      if (action === "end") return Response.json({live:await radioStore.end()},{headers:betaNoStore});
+      return unavailableInMoodBeta("Mood channel changes");
+    } catch (error) { return Response.json({error:error instanceof Error ? error.message : "Operation failed"},{status:422,headers:betaNoStore}); }
+  }
   let body: { action?: string; expectedVersion?: string | null; channelSlug?: string; youtubeInput?: string; displayTitle?: string; name?: string; languageCode?: string; youtubeQuery?: string; feedbackId?: string }; try { body = await request.json(); } catch { return Response.json({ error: "Invalid JSON" }, { status: 400 }); }
   try {
     if (body.action === "refresh") return Response.json({ draft: await radioStore.updateDraft(body.expectedVersion ?? null, (draft) => generateManifest(draft)) });
