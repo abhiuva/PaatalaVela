@@ -2,14 +2,14 @@ import Link from "next/link";
 import { ConsentSettings } from "@/components/privacy/ConsentSettings";
 import { BRAND } from "@/config/brand";
 
-export function Footer({ moodBeta = false }: { moodBeta?: boolean }) {
+export function Footer({ moodBeta = false, watchBeta=false, radioBeta=false }: { moodBeta?: boolean;watchBeta?:boolean;radioBeta?:boolean }) {
   return (
     <footer className="mt-6 border-t border-white/15 py-6 text-xs leading-5 text-white/62">
       <div className="grid gap-6 md:grid-cols-[minmax(0,1.35fr)_minmax(280px,0.65fr)]">
         <div className="grid gap-5 sm:grid-cols-2">
           <section aria-labelledby="footer-product">
-            <h2 id="footer-product" className="text-sm font-black text-white">{moodBeta ? "Personal playlists with Mood Assistant" : "Curated Telugu radio by mood and time"}</h2>
-            <p className="mt-2 max-w-md">{moodBeta ? "This beta is for personal playlists. Scheduled live radio and on-demand channels are not part of this release." : `${BRAND.name} follows India time with editorially ordered music and on-demand language channels.`}</p>
+            <h2 id="footer-product" className="text-sm font-black text-white">{moodBeta ? "CassettePlay entertainment beta" : "Curated Telugu radio by mood and time"}</h2>
+            <p className="mt-2 max-w-md">{moodBeta ? ("Personal music playlists" + (watchBeta?", meal-break Watch":"") + (radioBeta?" and scheduled Live Radio":"") + ". Independent mood channels remain locked.") : `${BRAND.name} follows India time with editorially ordered music and on-demand language channels.`}</p>
           </section>
           <section aria-labelledby="footer-rights">
             <h2 id="footer-rights" className="text-sm font-black text-white">Playback and rights</h2>

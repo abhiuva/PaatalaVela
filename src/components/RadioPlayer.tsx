@@ -314,7 +314,7 @@ export function RadioPlayer({ moodBeta = false, watchBeta = false, trafficBeta =
           </aside>}
         </div>
 
-        <Footer moodBeta={moodBeta} />
+        <Footer moodBeta={moodBeta} watchBeta={watchBeta} radioBeta={localRadio} />
       </main>
       {!moodBeta && <FeedbackButton channelId={radio.channel.id} channelSlug={radio.channel.slug} songId={radio.song?.id} appVersion={process.env.NEXT_PUBLIC_APP_VERSION} />}
       <ConsentBanner />
