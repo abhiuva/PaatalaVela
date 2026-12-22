@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { MomentNav } from "@/components/moments/MomentNav";
 import { BetaTraffic, useBetaTraffic } from "@/components/presence/BetaTraffic";
 import { YouTubePlayer } from "@/components/YouTubePlayer";
 import { watchLanguageNames, type WatchRequest, type WatchResponse, type WatchVideo } from "@/lib/watch/types";
@@ -20,9 +21,9 @@ function availability(result: WatchResponse) {
   return `Your ${duration(result.targetSeconds)} break has a ${duration(result.durationSeconds)} session ready.`;
 }
 
-export function WatchAssistant({trafficBeta=false, localRadio=false}: {trafficBeta?:boolean;localRadio?:boolean}) {
+export function WatchAssistant({trafficBeta=false, localRadio=false,momentUi=false,initialMeal="dinner"}: {trafficBeta?:boolean;localRadio?:boolean;momentUi?:boolean;initialMeal?:"lunch"|"dinner"}) {
   const [ready, setReady] = useState(false);
-  const [meal, setMeal] = useState<WatchRequest["meal"]>("dinner");
+  const [meal, setMeal] = useState<WatchRequest["meal"]>(initialMeal);
   const [language, setLanguage] = useState<WatchRequest["language"]>("te");
   const [resultLanguage, setResultLanguage] = useState<WatchRequest["language"]>("te");
   const [genre, setGenre] = useState<WatchRequest["genre"]>("comedy");
@@ -99,15 +100,16 @@ export function WatchAssistant({trafficBeta=false, localRadio=false}: {trafficBe
     setNotice("");
   }
 
-  return <main className="mx-auto min-h-screen max-w-5xl px-4 py-6 text-white sm:px-8">
+  return <main className={momentUi?"moment-shell moment-mode moment-watch":"mx-auto min-h-screen max-w-5xl px-4 py-6 text-white sm:px-8"}>
+    {momentUi&&<MomentNav active="watch" watch radio={localRadio} traffic={trafficBeta}/>}
     <header className="mb-6">
-      <nav aria-label="Mood Assistant modes" className="mb-5 flex flex-wrap gap-2">
+      {!momentUi&&<nav aria-label="Mood Assistant modes" className="mb-5 flex flex-wrap gap-2">
         <a className={button} href="/">Listen</a>
         <span aria-current="page" className="rounded-lg bg-amber-200 px-4 py-3 font-black text-neutral-950">Watch</span>
         {localRadio && <a href="/live-radio" className={button}>Live Radio</a>}
-      </nav>
-      {trafficBeta && <div className="mb-4"><BetaTraffic enabled={trafficBeta}/></div>}
-      <p className="text-xs font-bold uppercase tracking-[0.24em] text-amber-200">CassettePlay · Watch beta</p>
+      </nav>}
+      {!momentUi&&trafficBeta && <div className="mb-4"><BetaTraffic enabled={trafficBeta}/></div>}
+      <p className="text-xs font-bold uppercase tracking-[0.24em] text-amber-200">{momentUi?"02 / WATCH":"CassettePlay · Watch beta"}</p>
       <h1 className="mt-2 text-4xl font-black sm:text-6xl">Enjoy your break.</h1>
       <p className="mt-3 max-w-2xl text-white/75">Tell us how much time you have. We'll find a time-boxed collection of comedy videos in your chosen language from YouTube, so you can eat without scrolling.</p>
     </header>

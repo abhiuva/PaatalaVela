@@ -16,6 +16,8 @@ import { formatScheduleRange } from "@/lib/schedule";
 import { getOrCreateSessionId, trackEvent } from "@/lib/analytics/client";
 import { useSponsors } from "@/hooks/useSponsors";
 import { useEffect, useState } from "react";
+import { MomentNav } from "@/components/moments/MomentNav";
+import type { ListenPreset } from "@/lib/moments/presets";
 import { BetaTraffic, useBetaTraffic } from "@/components/presence/BetaTraffic";
 import { FeedbackButton } from "@/components/feedback/FeedbackButton";
 import { LiveListenerCount } from "@/components/presence/LiveListenerCount";
@@ -23,7 +25,7 @@ import { useListenerPresence } from "@/hooks/useListenerPresence";
 import { BRAND } from "@/config/brand";
 import { MoodAssistant } from "@/components/MoodAssistant";
 
-export function RadioPlayer({ moodBeta = false, watchBeta = false, trafficBeta = false, localRadio = false }: { moodBeta?: boolean; watchBeta?: boolean; trafficBeta?: boolean; localRadio?: boolean }) {
+export function RadioPlayer({ moodBeta = false, watchBeta = false, trafficBeta = false, localRadio = false, momentUi=false, initialPreset }: { moodBeta?: boolean; watchBeta?: boolean; trafficBeta?: boolean; localRadio?: boolean;momentUi?:boolean;initialPreset?:ListenPreset }) {
   const { now, formattedTime, formattedDate } = useIndiaTime();
   const catalogue = useCatalogue(!moodBeta);
   const sponsors = useSponsors(!moodBeta);
@@ -55,6 +57,7 @@ export function RadioPlayer({ moodBeta = false, watchBeta = false, trafficBeta =
 
   const moodAssistant = <MoodAssistant
     beta={moodBeta}
+    initialPreset={initialPreset}
     active={radio.playbackMode === "assistant"}
     currentQueueIds={radio.assistantQueueIds}
     playedSongIds={radio.assistantPlayedIds}
@@ -63,15 +66,16 @@ export function RadioPlayer({ moodBeta = false, watchBeta = false, trafficBeta =
 
   return (
     <>
-      <MoodBackground channel={radio.channel} />
-      <main className="mx-auto flex min-h-screen w-full max-w-7xl flex-col px-4 py-5 text-white sm:px-6 lg:px-8">
+      {!momentUi&&<MoodBackground channel={radio.channel} />}
+      <main className={momentUi?"moment-shell moment-mode moment-listen":"mx-auto flex min-h-screen w-full max-w-7xl flex-col px-4 py-5 text-white sm:px-6 lg:px-8"}>
+        {momentUi&&<MomentNav active="listen" watch={watchBeta} radio={localRadio} traffic={trafficBeta}/>}
         <header className="flex flex-col gap-4 pb-5 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
-            <p className="text-xs font-bold uppercase tracking-[0.24em] text-white/68">{moodBeta ? "Mood Assistant beta" : "Music by mood and time"}</p>
-            <h1 className="mt-2 break-words text-5xl font-black leading-none sm:text-7xl">{BRAND.name}</h1>
-            <p className="mt-3 max-w-2xl text-base leading-7 text-white/78">{moodBeta ? "Describe what you’re in the mood for and start a personal YouTube playlist." : radio.channel.strapline}</p>
-            {trafficBeta && <div className="mt-3"><BetaTraffic enabled={trafficBeta}/></div>}
-            {moodBeta && (watchBeta || localRadio) && <nav aria-label="Mood Assistant modes" className="mt-5 flex flex-wrap gap-2">
+            <p className="text-xs font-bold uppercase tracking-[0.24em] text-white/68">{momentUi ? "01 / LISTEN" : moodBeta ? "Mood Assistant beta" : "Music by mood and time"}</p>
+            <h1 className="mt-2 break-words text-5xl font-black leading-none sm:text-7xl">{momentUi?"Music for right now.":BRAND.name}</h1>
+            <p className="mt-3 max-w-2xl text-base leading-7 text-white/78">{momentUi ? "Choose a mood, language and time. Make the soundtrack yours." : moodBeta ? "Describe what you’re in the mood for and start a personal YouTube playlist." : radio.channel.strapline}</p>
+            {!momentUi && trafficBeta && <div className="mt-3"><BetaTraffic enabled={trafficBeta}/></div>}
+            {!momentUi && moodBeta && (watchBeta || localRadio) && <nav aria-label="Mood Assistant modes" className="mt-5 flex flex-wrap gap-2">
               <span aria-current="page" className="rounded-lg bg-amber-200 px-4 py-3 font-black text-neutral-950">Listen</span>
               {watchBeta && <a href="/watch" className="rounded-lg border border-white/20 bg-white/10 px-4 py-3 font-bold hover:bg-white/20">Watch · Meal breaks</a>}
               {localRadio && <a href="/live-radio" className="rounded-lg border border-white/20 bg-white/10 px-4 py-3 font-bold hover:bg-white/20">Live Radio</a>}
@@ -255,7 +259,7 @@ export function RadioPlayer({ moodBeta = false, watchBeta = false, trafficBeta =
               </div>
             </section>}
 
-            <YouTubePlayer
+            {(!momentUi || canPlayCurrentSong) && <YouTubePlayer
                 queueEntryId={canPlayCurrentSong && radio.song ? radio.song.assignmentId : null}
                 videoId={canPlayCurrentSong && radio.song ? radio.song.youtubeVideoId : null}
                 isPlaying={radio.isPlaying}
@@ -272,7 +276,7 @@ export function RadioPlayer({ moodBeta = false, watchBeta = false, trafficBeta =
                 onEnded={radio.handleEnded}
                 onError={radio.handlePlayerError}
                 onPositionChange={radio.handlePositionChange}
-              />
+              />}
             <SponsorPlacement campaigns={sponsors} channelId={radio.channel.id ?? ""} placementType="now_playing" />
           </section>
 

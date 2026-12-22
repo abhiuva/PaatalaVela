@@ -1,3 +1,5 @@
+import { MomentHome } from "@/components/moments/MomentHome";
+import { isMomentUi } from "@/lib/moments/flag";
 import { RadioPlayer } from "@/components/RadioPlayer";
 import { isWatchBeta } from "@/lib/watch/flag";
 import { BRAND } from "@/config/brand";
@@ -7,6 +9,10 @@ import { isMoodBeta, isRadioBetaAvailable } from "@/lib/radio/beta-mode";
 export const dynamic = "force-dynamic";
 
 export default function Home() {
+  if(isMomentUi()){
+    const hour=Number(new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",hour:"2-digit",hourCycle:"h23"}).format(new Date()));
+    return <MomentHome hour={hour} watch={isWatchBeta()} radio={isRadioBetaAvailable()} traffic={isTrafficBeta()}/>;
+  }
   return (
     <>
       <script

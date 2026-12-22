@@ -1,12 +1,13 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { MomentNav } from "@/components/moments/MomentNav";
 import { YouTubePlayer } from "@/components/YouTubePlayer";
 import { BetaTraffic, useBetaTraffic } from "@/components/presence/BetaTraffic";
 import { channels } from "@/data/channels";
 import { isPermanentEmbedError, radioPlaybackMessage } from "@/lib/radio/embed-errors";
 import type { LivePosition } from "@/lib/radio/standalone-types";
 
-export function LiveRadioPreview({trafficBeta, watchBeta,localPreview=true}:{trafficBeta:boolean;watchBeta:boolean;localPreview?:boolean}) {
+export function LiveRadioPreview({trafficBeta, watchBeta,localPreview=true,momentUi=false}:{trafficBeta:boolean;watchBeta:boolean;localPreview?:boolean;momentUi?:boolean}) {
   const [position,setPosition]=useState<LivePosition|null>(null);
   const [status,setStatus]=useState("Checking broadcast…");
   const [playing,setPlaying]=useState(false);
@@ -60,12 +61,13 @@ export function LiveRadioPreview({trafficBeta, watchBeta,localPreview=true}:{tra
     if(isPermanentEmbedError(code))setBlocked(key);
     else {setRetryPlayer(true);setPlaying(false);}
   }
-  return <main className="mx-auto min-h-screen max-w-4xl px-4 py-6 text-white sm:px-8">
-    <nav className="mb-6 flex flex-wrap gap-4 text-sm font-bold"><a href="/">Listen</a>{watchBeta&&<a href="/watch">Watch</a>}<span className="text-amber-200">Live Radio</span></nav>
+  return <main className={momentUi?"moment-shell moment-mode moment-radio":"mx-auto min-h-screen max-w-4xl px-4 py-6 text-white sm:px-8"}>
+    {momentUi&&<MomentNav active="radio" watch={watchBeta} radio traffic={trafficBeta}/>}
+    {!momentUi&&<nav className="mb-6 flex flex-wrap gap-4 text-sm font-bold"><a href="/">Listen</a>{watchBeta&&<a href="/watch">Watch</a>}<span className="text-amber-200">Live Radio</span></nav>}
     <p className="text-xs font-bold uppercase tracking-[0.2em] text-amber-200">CassettePlay · {localPreview?"local preview":"Live Radio beta"}</p>
     <h1 className="mt-2 text-4xl font-black">Live Radio</h1>
     <p className="mt-3 text-white/75">One scheduled station. Everyone joins the same server timeline; availability, ads and browser playback may add individual delay.</p>
-    {trafficBeta&&<div className="mt-4"><BetaTraffic enabled/></div>}
+    {!momentUi&&trafficBeta&&<div className="mt-4"><BetaTraffic enabled/></div>}
     <section className="mt-6 rounded-xl border border-white/15 bg-white/5 p-4">
       <p role="status" className="font-bold text-amber-100">{status}</p>
       {position ? <>

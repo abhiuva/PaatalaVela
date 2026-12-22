@@ -4,10 +4,12 @@ import { useRef, useState } from "react";
 import { LoaderCircle, Play, RefreshCw, Send, Sparkles, X } from "lucide-react";
 import { getOrCreateSessionId, trackEvent } from "@/lib/analytics/client";
 import type { MoodAssistantResponse, MoodConversationTurn } from "@/lib/mood-assistant/types";
+import type { ListenPreset } from "@/lib/moments/presets";
 import type { Song } from "@/types/radio";
 
 type MoodAssistantProps = {
   beta?: boolean;
+  initialPreset?: ListenPreset;
   active: boolean;
   currentQueueIds: string[];
   playedSongIds: string[];
@@ -17,21 +19,22 @@ type MoodAssistantProps = {
 const suggestions = ["Driving", "Rain", "Breakup", "Party", "Devotional", "Melody"];
 
 function durationLabel(seconds: number) {
-  const minutes = Math.round(seconds / 60);
-  return `${minutes} min`;
+  const minutes = Math.floor(seconds / 60);
+  const remainder = seconds % 60;
+  return remainder ? `${minutes} min ${remainder} sec` : `${minutes} min`;
 }
 
 function isUuid(value: string) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
-export function MoodAssistant({ beta = false, active, currentQueueIds, playedSongIds, onActivate }: MoodAssistantProps) {
+export function MoodAssistant({ beta = false, initialPreset, active, currentQueueIds, playedSongIds, onActivate }: MoodAssistantProps) {
   const [open, setOpen] = useState(beta);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(initialPreset?.message ?? "");
   const [lastMessage, setLastMessage] = useState("");
-  const [language, setLanguage] = useState<"" | "te" | "hi" | "en">("");
+  const [language, setLanguage] = useState<"" | "te" | "hi" | "en">(initialPreset?.language ?? "");
   const [targetMode, setTargetMode] = useState<"duration" | "count">("duration");
-  const [durationMinutes, setDurationMinutes] = useState(45);
+  const [durationMinutes, setDurationMinutes] = useState<number>(initialPreset?.minutes ?? 45);
   const [songCount, setSongCount] = useState(12);
   const [conversation, setConversation] = useState<MoodConversationTurn[]>([]);
   const [result, setResult] = useState<MoodAssistantResponse | null>(null);
