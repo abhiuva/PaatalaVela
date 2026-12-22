@@ -1,0 +1,25 @@
+# CassettePlay: four user jobs and meal-break Watch beta
+
+## Release order
+1. Listen: stabilize changing a playlist and duration matching. Release and verify separately.
+2. Watch: test Telugu comedy during lunch and dinner (beta-user feedback).
+3. Live Radio: separately restore operator-controlled shared broadcast after persisted schedule/state and multi-browser sync QA.
+4. Live Channel: planned revenue job; validate rights, distribution model and sponsorship separately. Never sell access to embedded YouTube content, hide attribution or interfere with ads.
+
+Individual mood channels remain locked. Do not disable CASSETTE_MOOD_BETA to launch Watch or modify production flags from this branch.
+
+## Watch scope
+- Separate Watch mode from Listen, mobile-first, lunch/dinner, 15/30/45 minutes, Telugu comedy sketches, stand-up or film comedy.
+- Search public embeddable YouTube videos. Strict safe-search and region checks; reject blocked, unavailable, live, durationless, explicitly non-Telugu and genre-inconsistent metadata. Metadata is an imperfect relevance signal, not a guarantee of suitability or an assertion of rights.
+- Exact duration first; otherwise smallest achievable overshoot. A partial collection is explicitly labeled. Actual ads may extend time. Each session ends, never auto-loops. Playback starts only after explicit user choice, with a visible YouTube player; hidden-tab playback is paused and the next launch needs a user action.
+- No new database or accounts, no raw free text, no user watch history persisted. Shared existing daily YouTube search cap and fail-closed blob reservation; each cache miss uses one search and one batched metadata lookup, cache keyed by controlled genre and language for five minutes.
+- Feature gated: CASSETTE_WATCH_BETA=1 and CASSETTE_MOOD_BETA=1, correct MOOD_BETA_SCOPE, existing YOUTUBE_API_KEY configured server-side. Off by default. Do not increase the global cap just for Watch.
+- No new analytics tracking in this review build. Pilot metrics to establish: sessions created, duration fulfillment, confirmed starts, returns, completion and skips; implement consent-aware aggregate telemetry before claiming adoption.
+
+## Acceptance gates
+- Music regression tests and independent preview-to-production playback QA.
+- Watch unit/API tests, local mobile viewport browser fixture, and actual YouTube query metadata check.
+- Netlify preview with the feature flag only in the intended context; verify actual embeds, iPhone Safari playback, quota exhaustion, no live radio/channel changes. Do not expose Watch publicly until these gates and final release decision.
+- Validate YouTube branding and policies; no background, ads modification, paywall or unauthorized downloads. Official references: https://developers.google.com/youtube/terms/developer-policies and https://developers.google.com/youtube/terms/branding-guidelines.
+
+Local mocked browser verification: start the built app on loopback port 3037 with CASSETTE_MOOD_BETA=1 and CASSETTE_WATCH_BETA=1, then run node scripts/verify-watch-browser.mjs. The fixture blocks external network requests.

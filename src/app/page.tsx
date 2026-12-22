@@ -1,4 +1,5 @@
 import { RadioPlayer } from "@/components/RadioPlayer";
+import { isWatchBeta } from "@/lib/watch/flag";
 import { BRAND } from "@/config/brand";
 import { isMoodBeta } from "@/lib/radio/beta-mode";
 
@@ -23,7 +24,7 @@ export default function Home() {
           }),
         }}
       />
-      <RadioPlayer moodBeta={isMoodBeta()} />
+      <RadioPlayer moodBeta={isMoodBeta()} watchBeta={isWatchBeta()} />
     </>
   );
 }

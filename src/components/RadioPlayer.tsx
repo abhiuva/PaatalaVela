@@ -22,7 +22,7 @@ import { useListenerPresence } from "@/hooks/useListenerPresence";
 import { BRAND } from "@/config/brand";
 import { MoodAssistant } from "@/components/MoodAssistant";
 
-export function RadioPlayer({ moodBeta = false }: { moodBeta?: boolean }) {
+export function RadioPlayer({ moodBeta = false, watchBeta = false }: { moodBeta?: boolean; watchBeta?: boolean }) {
   const { now, formattedTime, formattedDate } = useIndiaTime();
   const catalogue = useCatalogue(!moodBeta);
   const sponsors = useSponsors(!moodBeta);
@@ -67,6 +67,10 @@ export function RadioPlayer({ moodBeta = false }: { moodBeta?: boolean }) {
             <p className="text-xs font-bold uppercase tracking-[0.24em] text-white/68">{moodBeta ? "Mood Assistant beta" : "Music by mood and time"}</p>
             <h1 className="mt-2 break-words text-5xl font-black leading-none sm:text-7xl">{BRAND.name}</h1>
             <p className="mt-3 max-w-2xl text-base leading-7 text-white/78">{moodBeta ? "Describe what you’re in the mood for and start a personal YouTube playlist." : radio.channel.strapline}</p>
+            {moodBeta && watchBeta && <nav aria-label="Mood Assistant modes" className="mt-5 flex gap-2">
+              <span aria-current="page" className="rounded-lg bg-amber-200 px-4 py-3 font-black text-neutral-950">Listen</span>
+              <a href="/watch" className="rounded-lg border border-white/20 bg-white/10 px-4 py-3 font-bold hover:bg-white/20">Watch · Meal breaks</a>
+            </nav>}
             {moodBeta ? null : catalogue.isLoading ? (
               <p className="mt-3 inline-flex rounded-full border border-white/18 bg-black/22 px-3 py-1 text-xs font-semibold text-white/72">
                 Loading songs

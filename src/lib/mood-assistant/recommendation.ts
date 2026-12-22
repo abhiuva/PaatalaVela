@@ -1,3 +1,4 @@
+import { selectDurationCandidates } from "@/lib/timeboxed-selection";
 import type { MoodCandidate, MoodIntent, MoodPlaylistItem } from "@/lib/mood-assistant/types";
 
 const DEFAULT_SONG_COUNT = 12;
@@ -83,42 +84,6 @@ function explanation(candidate: MoodCandidate, intent: MoodIntent) {
   return matched.length > 0 ? `Matched ${matched.join(" + ")}.` : "Strong catalogue match with balanced variety.";
 }
 
-type DurationPath = { candidate: MoodCandidate | null; previous: DurationPath | null; count: number };
-
-/** Find the closest reachable total at or above the target. Only retain partial
- * totals below the target, so memory is bounded by the maximum requested minutes.
- * At equal partial totals, fewer tracks leaves more room under the playlist cap.
- * Candidates are visited in relevance order; ties retain the earlier solution. */
-function selectDurationCandidates(candidates: readonly MoodCandidate[], intent: MoodIntent, target: number, maxCount: number) {
-  const ranked = [...candidates].sort((left, right) => baseScore(right, intent) - baseScore(left, intent) || left.id.localeCompare(right.id));
-  const partial: (DurationPath | undefined)[] = new Array(target);
-  partial[0] = { candidate: null, previous: null, count: 0 };
-  let bestAbove: { total: number; path: DurationPath } | undefined;
-  let bestBelow = 0;
-  for (const candidate of ranked) {
-    const duration = candidate.durationSeconds!;
-    // Descending traversal means each candidate can be included only once.
-    for (let subtotal = target - 1; subtotal >= 0; subtotal--) {
-      const previous = partial[subtotal];
-      if (!previous || previous.count >= maxCount) continue;
-      const total = subtotal + duration;
-      const count = previous.count + 1;
-      if (total >= target) {
-        if (!bestAbove || total < bestAbove.total) bestAbove = { total, path: { candidate, previous, count } };
-      } else if (!partial[total] || count < partial[total]!.count) {
-        partial[total] = { candidate, previous, count };
-        bestBelow = Math.max(bestBelow, total);
-      }
-    }
-    if (bestAbove?.total === target) break;
-  }
-  const selected: MoodCandidate[] = [];
-  for (let path: DurationPath | null | undefined = bestAbove?.path ?? partial[bestBelow]; path?.candidate; path = path.previous) {
-    selected.push(path.candidate);
-  }
-  return selected;
-}
-
 export function rankMoodPlaylist(
   candidates: readonly MoodCandidate[],
   intent: MoodIntent,
@@ -135,7 +100,7 @@ export function rankMoodPlaylist(
   const targetDurationSeconds = intent.durationMinutes ? intent.durationMinutes * 60 : null;
   const targetCount = targetDurationSeconds ? 50 : intent.songCount ?? DEFAULT_SONG_COUNT;
   const remaining = targetDurationSeconds
-    ? selectDurationCandidates(eligible, intent, targetDurationSeconds, targetCount)
+    ? selectDurationCandidates([...eligible].sort((left, right) => baseScore(right, intent) - baseScore(left, intent) || left.id.localeCompare(right.id)), targetDurationSeconds, targetCount, (candidate) => candidate.durationSeconds!)
     : [...eligible];
   let durationSeconds = 0;
 
