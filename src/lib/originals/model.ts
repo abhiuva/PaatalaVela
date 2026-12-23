@@ -86,7 +86,7 @@ export function publicOriginals(state:OriginalsState,now:number,hosts:readonly s
   const sponsors=state.sponsors.filter(s=>{
     const {id:_,...input}=s;
     return s.active&&publishedIds.has(s.showId)&&sponsorSchema.safeParse(input).success&&!!s.activeFrom&&!!s.activeUntil&&Date.parse(s.activeFrom)<=now&&now<Date.parse(s.activeUntil);
-  }).map(s=>({id:s.id,showId:s.showId,name:s.name,headline:s.headline,copy:s.copy,buttonLabel:s.buttonLabel,destination:s.destination}));
+  }).slice(0,4).map(s=>({id:s.id,showId:s.showId,name:s.name,headline:s.headline,copy:s.copy,buttonLabel:s.buttonLabel,destination:s.destination}));
   return {shows,sponsors,asOf:new Date(now).toISOString()};
 }
 export type PublicOriginals=ReturnType<typeof publicOriginals>;
@@ -104,6 +104,7 @@ export function applyAdmin(state:OriginalsState,input:AdminInput,newId:string,ho
   if(!show)throw new Error("Select an existing original show.");
   if(sponsor.active&&(!validShow(show)||!([show.liveUrl,show.replayCleared?show.replayUrl:null].some(u=>mediaAllowed(u,hosts)))))throw new Error("Publish a rights-cleared original show before activating sponsorship.");
   const id=input.id??newId;
+  if(sponsor.active&&state.sponsors.filter(s=>s.id!==id&&s.active).length>=4)throw new Error("Only four active sponsor cards are allowed.");
   if(input.id&&!state.sponsors.some(s=>s.id===id))throw new Error("Sponsor not found.");
   if(input.id){const existing=state.sponsors.find(s=>s.id===id);if(existing&&existing.showId!==sponsor.showId)throw new Error("Create a new sponsor placement for a different show to keep metrics separate.");}
   if(!input.id&&state.sponsors.length>=50)throw new Error("Sponsor capacity reached.");

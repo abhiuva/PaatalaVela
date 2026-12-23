@@ -33,6 +33,12 @@ describe("rights and sponsor placement gates",()=>{
   expect(publicOriginals(applyAdmin(state,{action:"saveShow",id:showId,show:{...show,published:false}},showId,hosts),during,hosts).sponsors).toEqual([]);
   expect(publicOriginals(applyAdmin(state,{action:"saveSponsor",id:sponsorId,sponsor:{...sponsor,active:false,status:"ended"}},sponsorId,hosts),during,hosts).sponsors).toEqual([]);
  });
+ it("limits the pilot board to four active cards",()=>{
+  let state=populated();
+  for(let n=3;n<=5;n++)state=applyAdmin(state,{action:"saveSponsor",sponsor},`0000000${n}-0000-4000-8000-000000000000`,hosts);
+  expect(publicOriginals(state,during,hosts).sponsors).toHaveLength(4);
+  expect(()=>applyAdmin(state,{action:"saveSponsor",sponsor},"00000006-0000-4000-8000-000000000000",hosts)).toThrow("Only four active sponsor cards");
+ });
  it("never leaks commercial terms or private rights evidence in listener payload",()=>{
   const result=JSON.stringify(publicOriginals(populated(),during,hosts));
   expect(result).not.toContain("private fixture rights");expect(result).not.toContain("monthlyContractInr");expect(result).not.toContain("outcomeEvidence");
