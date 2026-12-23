@@ -18,6 +18,8 @@ import { eraOptions, languageOptions, moodOptions, occasionOptions } from "@/lib
 import { formatScheduleRange } from "@/lib/schedule";
 import type { EmbedStatus, TakedownStatus } from "@/types/database";
 import { isStandaloneRadio } from "@/lib/radio/mode";
+import { isOriginalsBeta } from "@/lib/originals/flag";
+import { isBetaFeedbackEnabled } from "@/lib/beta-feedback/flag";
 import { MoodBetaAdmin } from "@/app/radio-admin/mood-beta-admin";
 import { isMoodBeta } from "@/lib/radio/beta-mode";
 import { RadioAdmin } from "@/app/radio-admin/radio-admin";
@@ -102,7 +104,7 @@ function SongEditForm({ song }: { song: AdminSong }) {
 }
 
 export default async function AdminPage() {
-  if (isMoodBeta()) return <MoodBetaAdmin />;
+  if (isMoodBeta()) return <MoodBetaAdmin originals={isOriginalsBeta()} betaFeedback={isBetaFeedbackEnabled()} />;
   if (isStandaloneRadio()) return <RadioAdmin />;
   const context = await getAdminContext();
   if (context.status !== "ok") return <ProtectedAdminLayout>{null}</ProtectedAdminLayout>;

@@ -26,7 +26,7 @@ const deferredFeatures = [
   { title: "Listener feedback · off", detail: "Feedback collection and review will be enabled after submissions can survive a restart or deploy." },
 ] as const;
 
-export function MoodBetaAdmin() {
+export function MoodBetaAdmin({originals=false,betaFeedback=false}:{originals?:boolean;betaFeedback?:boolean}={}) {
   const [secret, setSecret] = useState("");
   const [status, setStatus] = useState<BetaStatus | null>(null);
   const [notice, setNotice] = useState("");
@@ -76,6 +76,8 @@ export function MoodBetaAdmin() {
           <button type="button" disabled={busy} onClick={() => void check()} className="rounded bg-white px-4 py-2 font-bold text-black focus:outline-none focus:ring-2 focus:ring-emerald-300 disabled:opacity-50">{busy ? "Refreshing…" : "Refresh status"}</button>
           <button type="button" disabled={busy} onClick={() => { setSecret(""); setStatus(null); }} className="rounded border border-white/25 px-4 py-2 font-bold focus:outline-none focus:ring-2 focus:ring-emerald-300">Lock</button>
           <Link href="/" className="font-semibold underline underline-offset-4">Open listener view</Link>
+          {originals&&<Link href="/admin/originals" className="inline-flex min-h-11 items-center rounded border border-white/25 px-3 font-semibold">Originals & sponsored campaigns</Link>}
+          {betaFeedback&&<Link href="/admin/beta-feedback" className="inline-flex min-h-11 items-center rounded border border-white/25 px-3 font-semibold">Beta feedback dashboard</Link>}
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <section aria-labelledby="beta-provider" className="rounded border border-white/15 p-4">
@@ -101,7 +103,7 @@ export function MoodBetaAdmin() {
         </section>}
         <section aria-labelledby="beta-release" className="rounded border border-white/15 p-4">
           <h2 id="beta-release" className="text-xl font-black">Release scope</h2>
-          <dl className="mt-3 grid gap-4 sm:grid-cols-3">{deferredFeatures.filter(({ title }) => !status.radioAvailable || !title.startsWith("Live radio")).map(({ title, detail }) => <div key={title}><dt className="font-bold">{title}</dt><dd className="mt-1 text-sm text-white/70">{detail}</dd></div>)}</dl>
+          <dl className="mt-3 grid gap-4 sm:grid-cols-3">{deferredFeatures.filter(({ title }) => !status.radioAvailable || !title.startsWith("Live radio")).filter(({title})=>!betaFeedback||!title.startsWith("Listener feedback")).map(({ title, detail }) => <div key={title}><dt className="font-bold">{title}</dt><dd className="mt-1 text-sm text-white/70">{detail}</dd></div>)}</dl>
         </section>
         <section aria-labelledby="beta-kpis" className="rounded border border-white/15 p-4">
           <h2 id="beta-kpis" className="text-xl font-black">KPI reference</h2>

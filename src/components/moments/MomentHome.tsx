@@ -6,8 +6,8 @@ import { momentForHour } from "@/lib/moments/presets";
 import type { LivePosition } from "@/lib/radio/standalone-types";
 import { channels } from "@/data/channels";
 
-type Props={hour:number;watch:boolean;radio:boolean;traffic:boolean};
-export function MomentHome({hour,watch,radio,traffic}:Props){
+type Props={hour:number;watch:boolean;radio:boolean;traffic:boolean;originals?:boolean;feedback?:boolean};
+export function MomentHome({hour,watch,radio,traffic,originals=false,feedback=false}:Props){
  const [broadcast,setBroadcast]=useState<LivePosition|null>(null);
  const [stationStatus,setStationStatus]=useState<"checking"|"off"|"on"|"unavailable">("checking");
  const suggestion=momentForHour(hour);
@@ -61,10 +61,10 @@ export function MomentHome({hour,watch,radio,traffic}:Props){
       <p>{broadcast?broadcast.song.title:stationStatus==="off"?"The station is waiting for the administrator.":stationStatus==="unavailable"?"Radio status is temporarily unavailable.":"Music by the India-time schedule."}</p>
       <a href="/live-radio" className="moment-secondary">{stationStatus==="on"?"Join the station":"Visit Live Radio"}<ArrowUpRight size={16}/></a>
     </article>}
-    <article className="moment-future-card"><div className="moment-section-title"><p className="moment-kicker"><Tv size={16}/> LIVE CHANNEL</p><span className="moment-status">COMING LATER</span></div>
-      <h2>Something to tune in for.</h2><p>Future original or rights-cleared programmes and host-led shows. This is a concept, not a live channel yet.</p><span className="moment-caption"><Sparkles size={14}/> In development</span>
+    <article className="moment-future-card"><div className="moment-section-title"><p className="moment-kicker"><Tv size={16}/> LIVE CHANNEL</p><span className="moment-status">{originals?"ORIGINALS BETA":"COMING LATER"}</span></div>
+      <h2>Something to tune in for.</h2><p>{originals?"Discover independent, rights-cleared creator-led programmes. Check the schedule and tune in when a show is available.":"Future original or rights-cleared programmes and host-led shows. This is a concept, not a live channel yet."}</p>{originals?<a href="/originals" className="moment-secondary">Explore Originals<ArrowUpRight size={16}/></a>:<span className="moment-caption"><Sparkles size={14}/> In development</span>}
     </article>
    </section>
-   <footer className="moment-footer"><span>Playback uses the official YouTube player. Availability and ads are controlled by YouTube.</span><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/admin">Admin</a></footer>
+   <footer className="moment-footer"><span>Playback uses the official YouTube player. Availability and ads are controlled by YouTube.</span><a href="/privacy">Privacy</a><a href="/terms">Terms</a>{feedback&&<a href="/beta-feedback">Give feedback</a>}<a href="/admin">Admin</a></footer>
  </main>
 }
