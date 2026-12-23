@@ -39,6 +39,10 @@ describe("beta feedback routes",()=>{
     expect(result.status).toBe(200);expect(result.headers.get("cache-control")).toContain("no-store");
     expect(await result.json()).toEqual({ok:true,duplicate:false});
   });
+  it("accepts a canonicalized local same-origin browser request but blocks cross-site",async()=>{
+    expect((await POST(request(payload(),{Origin:"http://127.0.0.1:3049",Host:"127.0.0.1:3049","sec-fetch-site":"same-origin"}))).status).toBe(200);
+    expect((await POST(request(payload(),{Origin:"http://127.0.0.1:3049",Host:"127.0.0.1:3049","sec-fetch-site":"cross-site"}))).status).toBe(403);
+  });
   it("never reads aggregate data without a verified server-side bearer secret",async()=>{
     expect((await GET(admin())).status).toBe(401);
     expect((await GET(admin("wrong"))).status).toBe(401);

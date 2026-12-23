@@ -17,7 +17,11 @@ export function throttled(request: Request, kind: "submit" | "admin", now = Date
 
 export function crossOrigin(request: Request) {
   const origin = request.headers.get("origin");
-  return origin !== null && origin !== new URL(request.url).origin;
+  if (request.headers.get("sec-fetch-site")==="cross-site") return true;
+  if (!origin || origin === new URL(request.url).origin) return false;
+  let parsed:URL;try{parsed=new URL(origin);}catch{return true;}
+  return request.headers.get("sec-fetch-site")!=="same-origin" ||
+    ![request.headers.get("host"),request.headers.get("x-forwarded-host")?.split(",")[0]?.trim()].includes(parsed.host);
 }
 
 export async function parseSmallJSON(request: Request): Promise<unknown> {
