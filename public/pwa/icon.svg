@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>CassettePlay</title>
+  <rect width="512" height="512" fill="#101516"/>
+  <rect x="96" y="140" width="320" height="232" rx="39" fill="#c8fa97"/>
+  <rect x="134" y="184" width="244" height="109" rx="54" fill="#203328"/>
+  <circle cx="194" cy="238" r="35" fill="#c8fa97"/>
+  <circle cx="318" cy="238" r="35" fill="#c8fa97"/>
+  <circle cx="194" cy="238" r="16" fill="#203328"/>
+  <circle cx="318" cy="238" r="16" fill="#203328"/>
+  <path d="M163 329h186" stroke="#203328" stroke-width="12" stroke-linecap="round"/>
+</svg>

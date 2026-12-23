@@ -1,8 +1,9 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { Geist, Geist_Mono, Noto_Sans_Telugu } from "next/font/google";
 import "./globals.css";
 import { BRAND } from "@/config/brand";
+import { PwaExperience } from "@/components/pwa/PwaExperience";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -40,8 +41,12 @@ export const metadata: Metadata = {
     description: BRAND.description,
   },
   manifest: "/manifest.webmanifest",
+  icons: { icon: "/pwa/icon.svg", apple: "/pwa/icon-180.png" },
+  appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: BRAND.shortName },
   robots: { index: true, follow: true },
 };
+
+export const viewport: Viewport = { themeColor: "#101516" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
@@ -49,7 +54,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       lang="te-IN"
       className={`${geistSans.variable} ${geistMono.variable} ${notoTelugu.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">{children}<PwaExperience /></body>
     </html>
   );
 }

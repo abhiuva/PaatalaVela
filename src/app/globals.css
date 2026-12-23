@@ -138,8 +138,20 @@ input {
 .moment-mode section[aria-labelledby="mood-assistant-heading"]{border:1px solid var(--moment-border);border-radius:20px;background:var(--moment-surface);box-shadow:none;}
 .moment-mode section[aria-labelledby="mood-assistant-heading"] > button svg:first-child{color:var(--moment-mint);}
 .moment-mode [aria-label="Mood suggestions"]{flex-wrap:wrap;overflow:visible;padding:0;}
-.moment-mode [aria-label="Mood suggestions"] > button{min-height:40px;background:#263335;border-color:#43514d;padding-inline:13px;}
+.moment-mode [aria-label="Mood suggestions"] > button{min-height:44px;background:#263335;border-color:#43514d;padding-inline:13px;}
 .moment-mode [aria-label="Mood suggestions"] > button:hover{background:#28422c;color:var(--moment-mint);}
-.moment-mode [aria-label="Playlist target"] button{min-height:40px;}
+.moment-mode [aria-label="Playlist target"] button{min-height:44px;}
 .moment-mode [aria-live="polite"] ol{background:#131d1e;border-radius:12px;padding-inline:12px;}
 @media(min-width:361px) and (max-width:639px){.moment-watch section .grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
+
+
+/* YouTube requires an unobstructed player viewport of at least 200 × 200 px.
+   Preserve 16:9 where possible; narrow screens use a taller letterboxed player. */
+.youtube-viewport { position: relative; width: 100%; min-height: 200px; aspect-ratio: 16 / 9; }
+.youtube-viewport > div, .youtube-viewport > iframe { display: block; width: 100%; height: 100%; position: absolute; inset: 0; border: 0; }
+.youtube-viewport[hidden] { display: none; }
+@media (max-width: 639px) {
+  .moment-wordmark { min-height: 44px; }
+  .moment-footer a, .moment-mode footer a { display: inline-flex; align-items: center; min-height: 44px; }
+  .moment-mode [aria-label="Mood suggestions"] button, .moment-mode [aria-label="Playlist target"] button { min-height: 44px; }
+}

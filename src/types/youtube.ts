@@ -38,6 +38,7 @@ export type YTConstructor = new (
       onReady: (event: { target: YTPlayer }) => void;
       onStateChange: (event: YouTubePlayerStateChangeEvent) => void;
       onError: (event: YouTubePlayerErrorEvent) => void;
+      onAutoplayBlocked?: () => void;
     };
   },
 ) => YTPlayer;

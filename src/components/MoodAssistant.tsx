@@ -65,6 +65,7 @@ export function MoodAssistant({ beta = false, initialPreset, active, currentQueu
     try {
       const response = await fetch("/api/mood-assistant", {
         method: "POST",
+        signal: AbortSignal.timeout(20_000),
         headers: { "content-type": "application/json", "x-cassetteplay-session": getOrCreateSessionId() },
         body: JSON.stringify({
           message: listenerMessage,
@@ -111,7 +112,7 @@ export function MoodAssistant({ beta = false, initialPreset, active, currentQueu
       if (!blocked) setMessage("");
       setStatus("idle");
     } catch (caught) {
-      const messageText = caught instanceof Error ? caught.message : "Unable to create a playlist.";
+      const messageText = caught instanceof Error && ["TimeoutError", "AbortError"].includes(caught.name) ? "Playlist search took too long. Check your connection and try again." : caught instanceof Error ? caught.message : "Unable to create a playlist.";
       setError(messageText);
       setStatus("error");
       trackEvent("mood_generation_failed", { session_id: getOrCreateSessionId(), error_code: "generation_failed" });
@@ -147,7 +148,7 @@ export function MoodAssistant({ beta = false, initialPreset, active, currentQueu
         />
 
         <div className="mt-3 flex gap-2 overflow-x-auto pb-1" aria-label="Mood suggestions">
-          {suggestions.map((suggestion) => <button key={suggestion} type="button" onClick={() => { setMessage((current) => current ? `${current} ${suggestion}` : suggestion); inputRef.current?.focus(); }} className="shrink-0 rounded-full border border-white/20 px-3 py-1.5 text-xs font-bold hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-amber-200">{suggestion}</button>)}
+          {suggestions.map((suggestion) => <button key={suggestion} type="button" onClick={() => { setMessage((current) => current ? `${current} ${suggestion}` : suggestion); inputRef.current?.focus(); }} className="min-h-11 shrink-0 rounded-full border border-white/20 px-3 py-1.5 text-xs font-bold hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-amber-200">{suggestion}</button>)}
         </div>
 
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -158,8 +159,8 @@ export function MoodAssistant({ beta = false, initialPreset, active, currentQueu
           </label>
           <div>
             <div className="grid grid-cols-2 rounded-md border border-white/20 p-1" role="group" aria-label="Playlist target">
-              <button type="button" onClick={() => setTargetMode("duration")} aria-pressed={targetMode === "duration"} className={`min-h-9 rounded-sm text-xs font-bold focus:outline-none focus:ring-2 focus:ring-amber-200 ${targetMode === "duration" ? "bg-amber-200 text-black" : "text-white/70"}`}>Minutes</button>
-              <button type="button" onClick={() => setTargetMode("count")} aria-pressed={targetMode === "count"} className={`min-h-9 rounded-sm text-xs font-bold focus:outline-none focus:ring-2 focus:ring-amber-200 ${targetMode === "count" ? "bg-amber-200 text-black" : "text-white/70"}`}>Songs</button>
+              <button type="button" onClick={() => setTargetMode("duration")} aria-pressed={targetMode === "duration"} className={`min-h-11 rounded-sm text-xs font-bold focus:outline-none focus:ring-2 focus:ring-amber-200 ${targetMode === "duration" ? "bg-amber-200 text-black" : "text-white/70"}`}>Minutes</button>
+              <button type="button" onClick={() => setTargetMode("count")} aria-pressed={targetMode === "count"} className={`min-h-11 rounded-sm text-xs font-bold focus:outline-none focus:ring-2 focus:ring-amber-200 ${targetMode === "count" ? "bg-amber-200 text-black" : "text-white/70"}`}>Songs</button>
             </div>
             <label className="sr-only" htmlFor="mood-target-value">{targetMode === "duration" ? "Duration in minutes" : "Number of songs"}</label>
             <input id="mood-target-value" type="number" min={targetMode === "duration" ? 5 : 1} max={targetMode === "duration" ? 240 : 50} value={targetMode === "duration" ? durationMinutes : songCount} onChange={(event) => targetMode === "duration" ? setDurationMinutes(Number(event.target.value)) : setSongCount(Number(event.target.value))} className="mt-2 min-h-11 w-full rounded-md border border-white/20 bg-neutral-900 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-amber-200" />

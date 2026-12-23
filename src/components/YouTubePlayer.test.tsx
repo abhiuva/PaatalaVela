@@ -1,4 +1,4 @@
-import { act, render, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StrictMode } from "react";
 import { YouTubePlayer } from "@/components/YouTubePlayer";
@@ -229,4 +229,51 @@ describe("YouTubePlayer lifecycle", () => {
     view.unmount();
     expect(players[0].destroy).toHaveBeenCalledTimes(1);
   });
+  it("exits a stalled startup and lets the listener retry without replaying automatically", async () => {
+    vi.useFakeTimers();
+    const thePlayers: YTPlayer[] = [];
+    const configs: ConstructorParameters<YTConstructor>[1][] = [];
+    const Player = function (_id: string, config: ConstructorParameters<YTConstructor>[1]) {
+      configs.push(config);
+      const player = { loadVideoById: vi.fn(), cueVideoById: vi.fn(), playVideo: vi.fn(), pauseVideo: vi.fn(), stopVideo: vi.fn(), seekTo: vi.fn(), getCurrentTime: vi.fn(() => 0), setVolume: vi.fn(), destroy: vi.fn() } as YTPlayer;
+      thePlayers.push(player);
+      return player;
+    } as unknown as YTConstructor;
+    window.YT = { Player, PlayerState: { ENDED: 0, PLAYING: 1, PAUSED: 2 } };
+    const onAutoplayBlocked = vi.fn();
+    const common = { queueEntryId: "entry-a", videoId: "aaaaaaaaaaa", isPlaying: true, hasUserInteracted: true, volume: 70, seekSeconds: 0, seekRevision: 1, onReady: vi.fn(), onPlaybackStarted: vi.fn(), onAutoplayBlocked, onResumeBlocked: vi.fn(), onVisibilityResume: vi.fn(() => true), onEnded: vi.fn(), onError: vi.fn(), onPositionChange: vi.fn() };
+    const view = render(<YouTubePlayer {...common} />);
+    await act(async () => { await Promise.resolve(); });
+    expect(thePlayers).toHaveLength(1);
+    act(() => vi.advanceTimersByTime(12_000));
+    expect(onAutoplayBlocked).toHaveBeenCalledTimes(1);
+    expect(thePlayers[0].destroy).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Retry player" })).toBeTruthy();
+    view.rerender(<YouTubePlayer {...common} isPlaying={false} />);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Retry player" })); await Promise.resolve(); });
+    expect(thePlayers).toHaveLength(2);
+    act(() => configs[1].events.onReady({ target: thePlayers[1] }));
+    expect(thePlayers[1].cueVideoById).toHaveBeenCalledWith("aaaaaaaaaaa");
+    expect(thePlayers[1].loadVideoById).not.toHaveBeenCalled();
+    expect(thePlayers[1].playVideo).not.toHaveBeenCalled();
+    view.rerender(<YouTubePlayer {...common} />);
+    expect(thePlayers[1].playVideo).toHaveBeenCalledTimes(1);
+  });
+
+  it("responds immediately to the official player autoplay-blocked event", async () => {
+    vi.useFakeTimers();
+    let config!: ConstructorParameters<YTConstructor>[1];
+    const player = { loadVideoById: vi.fn(), cueVideoById: vi.fn(), playVideo: vi.fn(), pauseVideo: vi.fn(), stopVideo: vi.fn(), seekTo: vi.fn(), getCurrentTime: vi.fn(() => 0), setVolume: vi.fn(), destroy: vi.fn() } as YTPlayer;
+    const Player = function (_id: string, options: ConstructorParameters<YTConstructor>[1]) { config = options; return player; } as unknown as YTConstructor;
+    window.YT = { Player, PlayerState: { ENDED: 0, PLAYING: 1, PAUSED: 2 } };
+    const onAutoplayBlocked = vi.fn();
+    const props = { queueEntryId: "entry-a", videoId: "aaaaaaaaaaa", isPlaying: true, hasUserInteracted: true, volume: 70, seekSeconds: 0, seekRevision: 1, onReady: vi.fn(), onPlaybackStarted: vi.fn(), onAutoplayBlocked, onResumeBlocked: vi.fn(), onVisibilityResume: vi.fn(() => true), onEnded: vi.fn(), onError: vi.fn(), onPositionChange: vi.fn() };
+    await act(async () => { render(<YouTubePlayer {...props} />); await Promise.resolve(); });
+    act(() => config.events.onReady({ target: player }));
+    act(() => config.events.onAutoplayBlocked?.());
+    expect(onAutoplayBlocked).toHaveBeenCalledTimes(1);
+    act(() => vi.advanceTimersByTime(3_000));
+    expect(onAutoplayBlocked).toHaveBeenCalledTimes(1);
+  });
+
 });

@@ -57,6 +57,7 @@ export function WatchAssistant({trafficBeta=false, localRadio=false,momentUi=fal
     try {
       const response = await fetch("/api/watch", {
         method: "POST",
+        signal: AbortSignal.timeout(20_000),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ meal, genre, minutes, language, excludeVideoIds: regenerate ? result?.videos.map(video => video.id) ?? [] : [] }),
       });
@@ -65,7 +66,7 @@ export function WatchAssistant({trafficBeta=false, localRadio=false,momentUi=fal
       setResult(payload);
       setResultLanguage(language);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Unable to build a session.");
+      setError(caught instanceof Error && ["TimeoutError", "AbortError"].includes(caught.name) ? "Video search took too long. Check your connection and try again." : caught instanceof Error ? caught.message : "Unable to build a session.");
     } finally {
       setBusy(false);
     }
@@ -150,10 +151,10 @@ export function WatchAssistant({trafficBeta=false, localRadio=false,momentUi=fal
         queueEntryId={session + ":" + index + ":" + current.id}
         videoId={current.id} isPlaying={playing} hasUserInteracted volume={80}
         seekSeconds={0} seekRevision={index} onReady={() => {}}
-        onPlaybackStarted={id => { if (id === current.id) {setConfirmedVideo(id);setNotice("");} }}
+        onPlaybackStarted={id => { if (id === current.id) {setConfirmedVideo(id);setPlaying(true);setNotice("");} }}
         onPlaybackInactive={() => setConfirmedVideo(null)}
-        onAutoplayBlocked={() => { setPlaying(false); setNotice("Tap Play to continue."); }}
-        onResumeBlocked={() => { setPlaying(false); setNotice("Tap Play to resume."); }}
+        onAutoplayBlocked={() => { setPlaying(false); setNotice("Tap Play to continue, or use the Play button inside the YouTube player."); }}
+        onResumeBlocked={() => { setPlaying(false); setNotice("Tap Play to resume, or use the Play button inside the YouTube player."); }}
         onVisibilityResume={() => false}
         onEnded={next}
         onError={() => { setPlaying(false); setNotice("This video is unavailable. Try the next video or open it on YouTube."); }}

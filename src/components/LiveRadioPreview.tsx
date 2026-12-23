@@ -81,12 +81,12 @@ export function LiveRadioPreview({trafficBeta, watchBeta,localPreview=true,momen
           key={attempt}
           queueEntryId={position.song.assignmentId??position.song.id} videoId={position.song.youtubeVideoId}
           isPlaying={playing} hasUserInteracted={joined} volume={75} seekSeconds={seek} seekRevision={revision}
-          onReady={()=>{}} onPlaybackStarted={id=>{setConfirmed(id);setPlaybackMessage("");}} onPlaybackInactive={()=>setConfirmed(null)}
-          onAutoplayBlocked={()=>{setPlaying(false);setPlaybackMessage("Tap Join live to retry playback.");}} onResumeBlocked={()=>{setPlaying(false);setPlaybackMessage("Tap Join live to resume.");}}
+          onReady={()=>{}} onPlaybackStarted={id=>{setConfirmed(id);setPlaying(true);setJoined(true);setPlaybackMessage("");}} onPlaybackInactive={()=>setConfirmed(null)}
+          onAutoplayBlocked={()=>{setPlaying(false);setPlaybackMessage("Tap Join live to retry, or use Play inside the YouTube player.");}} onResumeBlocked={()=>{setPlaying(false);setPlaybackMessage("Tap Join live to resume.");}}
           onVisibilityResume={()=>false} onEnded={()=>setConfirmed(null)} onError={onPlayerError} onPositionChange={()=>{}}
         /></div>}
         {playbackMessage && blocked===null && <p role="status" className="mt-3 text-sm text-amber-100">{playbackMessage}</p>}
-        <div className="mt-4 flex gap-3"><button className="rounded-lg bg-amber-200 px-4 py-3 font-bold text-black" onClick={()=>playing?setPlaying(false):join()}>{playing?"Pause":blocked?"Join when available":"Join live"}</button><button disabled={blocked!==null} className="rounded-lg border border-white/25 px-4 py-3 font-bold disabled:opacity-50" onClick={join}>Resync to live</button></div>
+        <div className="mt-4 flex flex-wrap gap-3"><button className="rounded-lg bg-amber-200 px-4 py-3 font-bold text-black" onClick={()=>playing?setPlaying(false):join()}>{playing?"Pause":blocked?"Join when available":"Join live"}</button><button disabled={blocked!==null} className="rounded-lg border border-white/25 px-4 py-3 font-bold disabled:opacity-50" onClick={join}>Resync to live</button></div>
       </>:<p className="mt-3 text-white/75">The administrator controls when the station starts and ends.</p>}
     </section>
     <p className="mt-6 text-sm text-white/60">Mood channels remain locked. <a className="underline" href="/admin">Radio admin</a></p>

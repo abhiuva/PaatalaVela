@@ -115,7 +115,7 @@ export function MoodBetaAdmin({originals=false,betaFeedback=false}:{originals?:b
         </section>
       </> : <form onSubmit={(event) => void check(event)} className="max-w-xl rounded border border-white/15 bg-white/5 p-4">
         <label className="block text-sm font-bold">Admin secret<input type="password" autoComplete="off" value={secret} onChange={(event) => setSecret(event.target.value)} className="mt-2 block w-full rounded bg-black px-3 py-2" /></label>
-        <button disabled={!secret.trim() || busy} className="mt-3 rounded bg-white px-4 py-2 font-bold text-black focus:outline-none focus:ring-2 focus:ring-emerald-300 disabled:opacity-50">{busy ? "Checking…" : "Unlock"}</button>
+        <button disabled={!secret.trim() || busy} className="mt-3 min-h-11 rounded bg-white px-4 py-2 font-bold text-black focus:outline-none focus:ring-2 focus:ring-emerald-300 disabled:opacity-50">{busy ? "Checking…" : "Unlock"}</button>
       </form>}
       {notice ? <p role="alert" className="text-sm text-amber-100">{notice}</p> : null}
     </section>
