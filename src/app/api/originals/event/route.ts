@@ -10,7 +10,16 @@ const respond=(body:object,status=200)=>Response.json(body,{status,headers:{"Cac
 export async function POST(request:Request){
  if(!isOriginalsBeta())return respond({ok:false},404);
  const origin=request.headers.get("origin");
- if(origin && origin!==new URL(request.url).origin)return respond({ok:false},403);
+ // Next may canonicalize a loopback or a proxied request URL. Browsers cannot set
+ // the Host or Sec-Fetch-Site headers directly. Require an exact Host match
+ // plus same-origin browser metadata for that alternate URL only.
+ if(origin && origin!==new URL(request.url).origin){
+   let parsed:URL;try{parsed=new URL(origin);}catch{return respond({ok:false},403);}
+   const headerHost=request.headers.get("host");
+   const forwarded=request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+   if(request.headers.get("sec-fetch-site")!=="same-origin"||!(parsed.host===headerHost||parsed.host===forwarded))return respond({ok:false},403);
+ }
+ if(request.headers.get("sec-fetch-site")==="cross-site")return respond({ok:false},403);
  const agent=request.headers.get("user-agent")??"";
  if(/bot|crawler|spider|headless|preview|slurp/i.test(agent))return respond({ok:false},403);
  const now=Date.now();

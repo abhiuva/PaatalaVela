@@ -32,5 +32,7 @@ describe("commercial routes",()=>{
   expect((await eventPost(req("/api/originals/event","POST",data))).status).toBe(400);
   expect((await eventPost(new Request("https://example.invalid/api/originals/event",{method:"POST",headers:{Origin:"https://other.invalid"},body:JSON.stringify({...data,consent:true})}))).status).toBe(403);
   expect(event).not.toHaveBeenCalled();
+  expect((await eventPost(new Request("http://localhost:3047/api/originals/event",{method:"POST",headers:{Origin:"http://127.0.0.1:3047",Host:"127.0.0.1:3047","Sec-Fetch-Site":"same-origin"},body:JSON.stringify({...data,consent:true})}))).status).toBe(200);
+  expect(event).toHaveBeenCalledTimes(1);
  });
 });
