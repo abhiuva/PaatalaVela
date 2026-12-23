@@ -1,0 +1,8 @@
+# Voluntary beta feedback
+
+Enable `CASSETTE_BETA_FEEDBACK=1` together with `CASSETTE_MOOD_BETA=1` and a valid `MOOD_BETA_SCOPE`. These are server runtime flags. Preview and production use different strongly consistent Netlify Blob stores; preview is explicitly labelled test. Production remains disabled until approved.
+
+- `/beta-feedback`: explicit opt-in, 6 structured choices plus optional local-only note. The client maps notes to a broad issue theme; typed notes never leave the browser. No user account, IP, raw user agent, YouTube metadata or viewing history is written to the ledger.
+- `/admin/beta-feedback`: unlock with the existing server-verified admin secret. No per-person records, notes or token hashes are returned. Aggregate metrics are reports of experience, not instrumented playback, unique user counts, retention, conversion, or sponsor evidence.
+- Rolling 14 UTC calendar days. Expired records are excluded from summaries and removed upon the next successful write. A random per-submission token digest supports idempotent retry. Hard shared cap 200 accepted submissions/day; best-effort per-instance rate buckets (five submission attempts in ten minutes, ephemeral salted network digest, bounded memory). Fail closed if Blob storage is unavailable. This is a small beta control, not enterprise abuse prevention.
+- Test preview data before enabling production: check feature off gives 404, bad consent/fields fail, incorrect admin secret rejected; submit explicitly consented fixture, refresh dashboard, verify counts and dedupe, and confirm scope separation. Use actual consenting users for the production cohort. No automated outreach or traffic is generated.
