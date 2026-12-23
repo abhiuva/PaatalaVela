@@ -1,4 +1,6 @@
 import { BRAND } from "@/config/brand";
+import { isOriginalsBeta } from "@/lib/originals/flag";
+export const dynamic="force-dynamic";
 
 export default function PrivacyPage() {
   return (
@@ -15,6 +17,7 @@ export default function PrivacyPage() {
         <p>You can change analytics consent from the footer at any time.</p>
         <p>When the optional beta active-playback counter is enabled, a random tab identifier is hashed by the server and used to count confirmed active playback for Listen, Watch or Live Radio. An activity lease expires after 90 seconds without renewal; expired leases are removed on the next update. Public visitors receive only aggregate counts, not identifiers or viewing history.</p>
         <p>Optional Watch beta uses the YouTube Data API to search for video metadata using the selected language and comedy style. Meal and duration are used to assemble your session; the Watch beta does not create an account or persist a viewing history. When you choose to play a session, the embedded YouTube player communicates with Google and is subject to its own data practices. See <a className="underline" href="https://policies.google.com/privacy">Google Privacy Policy</a> and <a className="underline" href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>.</p>
+        {isOriginalsBeta()&&<p>Originals uses independent media hosts. On Originals you can opt into anonymous sponsor card and offer-click measurement separately; it is off by default, and your choice is saved in browser storage. An explicit RSVP saves a count of interest events, not personal details or a booking. Random event IDs are kept for limited duplicate protection (up to 2,000 recent events), and aggregate totals may be retained. Calendar reminders are downloaded to your device; email and push reminders are not sent. Sponsor links lead to external websites with their own privacy practices. No account details or YouTube data are included in Originals sponsor metrics.</p>}
       </article>
     </main>
   );
